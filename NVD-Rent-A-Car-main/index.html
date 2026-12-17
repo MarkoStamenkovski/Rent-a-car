@@ -1,0 +1,2754 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>PUBLIC Rent a Car</title>
+
+    <!-- Stripe.js (тест режим) -->
+    <script src="https://js.stripe.com/v3/"></script>
+    <!-- jsPDF за генерирање PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        /* ========== ОСНОВЕН СТИЛ ========== */
+        * { margin:0; padding:0; box-sizing:border-box; font-family:"Segoe UI",sans-serif; }
+        body { background:#f5f5f5; color:#111; transition: background-color 0.3s, color 0.3s; }
+        header { background:#000; color:#fff; padding:20px 60px; display:flex; justify-content:space-between; align-items:center; }
+        .logo { font-size:26px; font-weight:bold; }
+        .logo span { color:#ff9800; }
+        .logo img { height:55px; width:auto; display:block; transform:scale(2.5); transform-origin:left center; }
+        nav a { color:#fff; margin-left:20px; text-decoration:none; font-size:15px; }
+        nav a:last-child { border:1px solid #fff; padding:8px 14px; border-radius:4px; }
+        .hero { height:70vh; background:url("https://images.unsplash.com/photo-1500530855697-b586d89ba3ee") center/cover no-repeat; display:flex; align-items:center; justify-content:center; }
+        .booking-box { background:#fff; padding:30px; border-radius:14px; width:85%; max-width:1100px; box-shadow:0 20px 40px rgba(0,0,0,0.25); transition: background-color 0.3s, color 0.3s; }
+        .booking-box h2 { margin-bottom:20px; font-size:28px; }
+        .booking-fields {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-items: flex-end;
+        }
+        .booking-field {
+            flex: 1 1 150px;
+        }
+        .booking-field.location {
+            flex: 2 1 200px;
+        }
+        .booking-field button {
+            flex: 0 0 auto;
+            margin-top: 22px;
+            background: #000;
+            color: #fff;
+            border: none;
+            padding: 14px 22px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+            position: relative;
+        }
+        .booking-field button:disabled { opacity: 0.6; cursor: not-allowed; }
+        .booking-field button .spinner-small { display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; border-top-color: #fff; animation: spin 1s ease-in-out infinite; margin-left: 8px; vertical-align: middle; }
+        .booking-field button:hover:not(:disabled) { background: #333; }
+        .booking-field label { font-size: 14px; margin-bottom: 6px; display: block; }
+        .booking-field input { width: 100%; padding: 12px; border-radius: 6px; border: 1px solid #ccc; background: #fff; color: #111; transition: background-color 0.3s, color 0.3s, border-color 0.3s; }
+        .booking-field input.invalid-time { border-color: #e74c3c; }
+        .time-error { color: #e74c3c; font-size: 12px; margin-top: 2px; display: none; }
+        .time-error.show { display: block; }
+        .cars { padding:90px 60px; background:#fff; transition: background-color 0.3s; }
+        .cars h2 { text-align:center; font-size:38px; margin-bottom:50px; }
+        .cars-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:30px; }
+        .car-card { background:#fafafa; border-radius:16px; padding:22px; box-shadow:0 12px 30px rgba(0,0,0,0.08); transition:transform .2s, background-color 0.3s, box-shadow 0.2s; }
+        .car-card:hover { transform:translateY(-6px); box-shadow:0 18px 40px rgba(0,0,0,0.12); }
+        .car-card img { width:100%; max-height:160px; object-fit:contain; margin-bottom:10px; }
+        .car-card h3 { margin-bottom:8px; font-size:22px; }
+        .car-card p { font-size:14px; color:#555; transition: color 0.3s; }
+        .price { font-size:24px; font-weight:bold; margin:15px 0; }
+        .car-card button { width:100%; background:#000; color:#fff; border:none; padding:14px; border-radius:8px; font-size:15px; cursor:pointer; transition: background 0.2s; }
+        .car-card button:hover { background:#333; }
+
+        .sort-bar {
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 30px;
+        }
+        .sort-select {
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid #ccc;
+            background: #fff;
+            color: #111;
+            transition: background-color 0.3s, color 0.3s;
+            width: 200px;
+        }
+        body.dark-mode .sort-select {
+            background: #3d3d3d;
+            color: #f0f0f0;
+            border-color: #555;
+        }
+
+        .pagination {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 40px;
+        }
+        .pagination button {
+            padding: 10px 16px;
+            border: 1px solid #ddd;
+            background: #fff;
+            color: #111;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .pagination button:hover {
+            background: #f0f0f0;
+        }
+        .pagination button.active {
+            background: #000;
+            color: #fff;
+            border-color: #000;
+        }
+        body.dark-mode .pagination button {
+            background: #2d2d2d;
+            color: #f0f0f0;
+            border-color: #555;
+        }
+        body.dark-mode .pagination button:hover {
+            background: #3d3d3d;
+        }
+        body.dark-mode .pagination button.active {
+            background: #000;
+            color: #fff;
+        }
+
+        .contact-wrapper { width:100%; }
+        .about-images {
+            display: flex;
+            flex-direction: row;
+            justify-content: center;
+            gap: 30px;
+            flex-wrap: wrap;
+            margin-top: 40px;
+        }
+        .about-images img {
+            width: 280px;
+            height: 150px;
+            object-fit: cover;
+            border-radius: 8px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+            transition: box-shadow 0.3s, transform 0.3s;
+        }
+        .about-images img:hover {
+            transform: scale(1.05);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+        }
+        .map iframe { width:100%; height:350px; border:0; }
+        .contact-content { display:flex; padding:50px; gap:60px; }
+        .contact-info { width:40%; }
+        .contact-info h2 { font-size:36px; margin-bottom:30px; }
+        .info-block { margin-bottom:20px; }
+        .info-block strong { display:block; font-weight:700; margin-bottom:5px; }
+        .contact-form { width:60%; }
+        .contact-form h2 { font-size:36px; margin-bottom:30px; }
+        .contact-form form { display:flex; flex-direction:column; }
+        .contact-form input, .contact-form textarea { padding:14px; margin-bottom:15px; border:1px solid #ddd; border-radius:6px; font-size:14px; background:#fff; color:#111; transition: background-color 0.3s, color 0.3s, border-color 0.3s; }
+        .contact-form textarea { resize:none; height:120px; }
+        .contact-form button { width:180px; padding:14px; background:#000; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:14px; transition: background 0.2s; }
+        .contact-form button:hover { background:#333; }
+        .form-status { margin-top:15px; font-size:14px; }
+        #scrollTopBtn { position:fixed; bottom:30px; right:30px; width:50px; height:50px; background:#000; color:#fff; border:none; border-radius:50%; font-size:22px; cursor:pointer; display:none; z-index:1000; transition: background 0.2s; }
+        #scrollTopBtn:hover { background:#333; }
+
+        #toast {
+            visibility: hidden;
+            min-width: 250px;
+            background: #28a745;
+            color: #fff;
+            text-align: center;
+            border-radius: 8px;
+            padding: 16px;
+            position: fixed;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9999;
+            font-size: 17px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            opacity: 0;
+            transition: opacity 0.3s, visibility 0.3s;
+        }
+        #toast.show {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        .spinner {
+            border: 4px solid rgba(0,0,0,0.1);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border-left-color: #000;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        footer {
+            background: #000;
+            color: #fff;
+            text-align: center;
+            padding: 20px;
+            margin-top: 40px;
+        }
+        footer a {
+            color: #ff9800;
+            text-decoration: none;
+        }
+        footer a:hover {
+            text-decoration: underline;
+        }
+
+        .login-modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); justify-content:center; align-items:center; z-index:4000; }
+        .login-modal-content { background:#fff; padding:40px; border-radius:16px; max-width:420px; width:90%; position:relative; box-shadow:0 20px 40px rgba(0,0,0,0.25); transition: background-color 0.3s; }
+        .login-close { position:absolute; top:15px; right:20px; cursor:pointer; font-size:22px; color:#555; }
+        .login-tabs { display:flex; margin-bottom:30px; border-bottom:2px solid #eee; }
+        .login-tab { flex:1; padding:14px; text-align:center; font-weight:600; cursor:pointer; color:#777; border-bottom:3px solid transparent; }
+        .login-tab.active { color:#000; border-bottom:3px solid #000; }
+        .login-form { display:none; }
+        .login-form.active { display:block; }
+        .login-form h3 { font-size:24px; margin-bottom:25px; color:#111; }
+        .login-form input { width:100%; padding:14px; margin-bottom:16px; border:1px solid #ddd; border-radius:8px; font-size:15px; background:#fff; color:#111; }
+        .login-form button { width:100%; padding:14px; background:#000; color:#fff; border:none; border-radius:8px; font-size:16px; font-weight:600; cursor:pointer; margin-top:10px; transition: background 0.2s; }
+        .login-form button:hover { background:#333; }
+        .forgot-link { display:block; text-align:center; margin-top:15px; color:#555; text-decoration:none; font-size:14px; }
+        .login-error { color:#e74c3c; font-size:14px; margin-bottom:15px; text-align:center; min-height:20px; }
+
+        #booking-modal, #modify-modal, #car-detail-modal, #edit-info-modal, #admin-modal {
+            display:none;
+            position:fixed;
+            top:0;
+            left:0;
+            width:100%;
+            height:100%;
+            background:rgba(0,0,0,0.7);
+            justify-content:center;
+            align-items:center;
+            z-index:4000;
+        }
+        #booking-modal .modal-content, #modify-modal .modal-content, #car-detail-modal .modal-content, #edit-info-modal .modal-content, #admin-modal .modal-content {
+            background:#fff;
+            padding:30px;
+            border-radius:12px;
+            max-width:500px;
+            width:90%;
+            position:relative;
+            max-height:90vh;
+            overflow-y:auto;
+            transition: background-color 0.3s;
+        }
+        #car-detail-modal .modal-content { max-width: 1000px; width: 95%; }
+        #admin-modal .modal-content { max-width: 1200px; width: 95%; }
+        .close { position:absolute; top:15px; right:20px; cursor:pointer; font-size:22px; color:#555; }
+        #booking-modal input[type=number], #modify-modal input[type=number], #edit-info-modal input[type=text], #edit-info-modal input[type=tel] { width:100%; padding:10px; margin-bottom:15px; border:1px solid #ddd; border-radius:6px; background:#fff; color:#111; }
+        #booking-modal label, #modify-modal label, #edit-info-modal label { display:block; margin-bottom:5px; font-weight:600; }
+        #booking-modal button, #modify-modal button, #edit-info-modal button { background:#000; color:#fff; padding:12px 24px; border:none; border-radius:6px; cursor:pointer; margin-top:15px; width:100%; transition: background 0.2s; }
+        #booking-modal button:hover, #modify-modal button:hover, #edit-info-modal button:hover { background:#333; }
+        #modal-total, #modify-total { font-size:20px; font-weight:bold; margin:20px 0; padding-top:15px; border-top:2px solid #eee; }
+
+        /* CAR DETAIL MODAL */
+        #car-detail-modal .modal-content {
+            max-width: 1000px;
+            width: 95%;
+            padding: 30px;
+        }
+        .car-detail-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 40px;
+            margin-top: 20px;
+        }
+        .car-detail-images {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .detail-main-image {
+            width: 100%;
+            height: 300px;
+            object-fit: cover;
+            border-radius: 12px;
+        }
+        .thumbnail-gallery {
+            display: flex;
+            gap: 10px;
+            overflow-x: auto;
+            padding-bottom: 10px;
+        }
+        .thumbnail-gallery img {
+            width: 80px;
+            height: 60px;
+            object-fit: cover;
+            border-radius: 6px;
+            cursor: pointer;
+            border: 2px solid transparent;
+            transition: border-color 0.2s;
+        }
+        .thumbnail-gallery img:hover,
+        .thumbnail-gallery img.active {
+            border-color: #000;
+        }
+        .car-detail-info {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .car-detail-info h2 {
+            font-size: 28px;
+            margin-bottom: 5px;
+        }
+        .detail-company-rating {
+            color: #666;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+        .detail-company-rating span {
+            background: #28a745;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            margin-right: 8px;
+        }
+        .detail-price-box {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 15px;
+            border: 1px solid #e0e0e0;
+        }
+        .detail-price-value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #000;
+        }
+        .detail-price-per-day {
+            font-size: 14px;
+            color: #666;
+        }
+        .detail-features-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 15px;
+        }
+        .detail-feature-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+        }
+        .detail-feature-item i {
+            font-style: normal;
+            font-weight: bold;
+            color: #28a745;
+        }
+        .detail-price-breakdown {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 15px 0;
+        }
+        .detail-price-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            font-size: 14px;
+        }
+        .detail-price-row.total {
+            border-top: 1px solid #ddd;
+            margin-top: 5px;
+            padding-top: 10px;
+            font-weight: bold;
+            font-size: 16px;
+        }
+        .detail-free-services {
+            background: #e8f4fd;
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+        .detail-free-services h4 {
+            margin-bottom: 10px;
+            color: #0066cc;
+        }
+        .detail-free-services ul {
+            list-style: none;
+            padding-left: 0;
+        }
+        .detail-free-services li {
+            padding: 5px 0;
+            font-size: 14px;
+        }
+        .detail-free-services li:before {
+            content: "✓ ";
+            color: #28a745;
+            font-weight: bold;
+            margin-right: 8px;
+        }
+        .detail-included-services {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            margin: 15px 0;
+        }
+        .detail-included-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            background: #f8f9fa;
+            padding: 6px 10px;
+            border-radius: 20px;
+        }
+        .detail-included-item:before {
+            content: "✓";
+            color: #28a745;
+            font-weight: bold;
+        }
+        .detail-reserve-btn {
+            background: #000;
+            color: #fff;
+            border: none;
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 15px;
+        }
+        .detail-reserve-btn:hover {
+            background: #333;
+        }
+
+        .cars p {
+            max-width: 800px;
+            margin: 0 auto 20px;
+            line-height: 1.8;
+            font-size: 16px;
+            color: #555;
+            text-align: center;
+        }
+
+        /* DARK MODE */
+        body.dark-mode {
+            background: #121212;
+            color: #f0f0f0;
+        }
+        body.dark-mode header {
+            background: #1a1a1a;
+        }
+        body.dark-mode .booking-box {
+            background: #2d2d2d;
+            color: #f0f0f0;
+        }
+        body.dark-mode .booking-box input {
+            background: #3d3d3d;
+            color: #f0f0f0;
+            border-color: #555;
+        }
+        body.dark-mode .cars {
+            background: #1a1a1a;
+        }
+        body.dark-mode .cars p {
+            color: #ccc;
+        }
+        body.dark-mode .car-card {
+            background: #2d2d2d;
+        }
+        body.dark-mode .car-card p {
+            color: #ccc;
+        }
+        body.dark-mode .contact-info,
+        body.dark-mode .contact-form {
+            color: #f0f0f0;
+        }
+        body.dark-mode .contact-form input,
+        body.dark-mode .contact-form textarea {
+            background: #3d3d3d;
+            color: #f0f0f0;
+            border-color: #555;
+        }
+        body.dark-mode .about-images img {
+            box-shadow: 0 4px 10px rgba(255,255,255,0.1);
+        }
+        body.dark-mode .login-modal-content {
+            background: #2d2d2d;
+        }
+        body.dark-mode .login-form h3 {
+            color: #f0f0f0;
+        }
+        body.dark-mode .login-form input {
+            background: #3d3d3d;
+            color: #f0f0f0;
+            border-color: #555;
+        }
+        body.dark-mode .login-tab {
+            color: #aaa;
+        }
+        body.dark-mode .login-tab.active {
+            color: #fff;
+            border-bottom-color: #fff;
+        }
+        body.dark-mode .forgot-link {
+            color: #aaa;
+        }
+        body.dark-mode #booking-modal .modal-content,
+        body.dark-mode #modify-modal .modal-content,
+        body.dark-mode #car-detail-modal .modal-content,
+        body.dark-mode #edit-info-modal .modal-content,
+        body.dark-mode #admin-modal .modal-content {
+            background: #2d2d2d;
+            color: #f0f0f0;
+        }
+        body.dark-mode #booking-modal input[type=number],
+        body.dark-mode #modify-modal input[type=number],
+        body.dark-mode #edit-info-modal input[type=text],
+        body.dark-mode #edit-info-modal input[type=tel] {
+            background: #3d3d3d;
+            color: #f0f0f0;
+            border-color: #555;
+        }
+        body.dark-mode .detail-price-box,
+        body.dark-mode .detail-features-grid,
+        body.dark-mode .detail-price-breakdown,
+        body.dark-mode .detail-included-item {
+            background: #3d3d3d;
+            border-color: #555;
+        }
+        body.dark-mode .detail-price-value {
+            color: #fff;
+        }
+        body.dark-mode .detail-company-rating {
+            color: #aaa;
+        }
+        body.dark-mode .detail-free-services {
+            background: #1a3a4f;
+        }
+        body.dark-mode .detail-free-services h4 {
+            color: #8fc9ff;
+        }
+        body.dark-mode .account-dashboard {
+            background: #1a1a1a;
+            color: #f0f0f0;
+        }
+        body.dark-mode .dashboard-card {
+            background: #2d2d2d;
+        }
+        body.dark-mode .info-card {
+            background: #2d2d2d;
+        }
+        body.dark-mode .info-row {
+            border-bottom-color: #444;
+        }
+        body.dark-mode .info-label {
+            color: #ccc;
+        }
+        body.dark-mode .info-value {
+            color: #fff;
+        }
+        body.dark-mode .edit-btn {
+            background: transparent;
+            color: #fff;
+            border-color: #fff;
+        }
+        body.dark-mode .edit-btn:hover {
+            background: #fff;
+            color: #000;
+        }
+        body.dark-mode .action-btn.secondary {
+            background: #333;
+            color: #f0f0f0;
+            border-color: #555;
+        }
+        body.dark-mode .bookings-list .booking-item {
+            background: #2d2d2d;
+        }
+        body.dark-mode .booking-info p {
+            color: #ccc;
+        }
+        body.dark-mode .activity-item {
+            border-bottom-color: #444;
+        }
+        body.dark-mode .activity-icon {
+            background: #333;
+            color: #fff;
+        }
+        body.dark-mode .activity-content h5 {
+            color: #fff;
+        }
+        body.dark-mode .activity-content p {
+            color: #ccc;
+        }
+        body.dark-mode .activity-time {
+            color: #999;
+        }
+        body.dark-mode .payment-method-item {
+            background: #2d2d2d;
+        }
+        body.dark-mode .payment-form-container {
+            background: #2d2d2d;
+        }
+        body.dark-mode .payment-form-container input {
+            background: #3d3d3d;
+            color: #f0f0f0;
+            border-color: #555;
+        }
+        body.dark-mode footer {
+            background: #1a1a1a;
+            color: #ccc;
+        }
+        body.dark-mode footer a {
+            color: #ff9800;
+        }
+
+        /* Payment elements */
+        #card-element, #payment-card-element {
+            padding:12px;
+            border:1px solid #ddd;
+            border-radius:6px;
+            background:white;
+            margin-bottom:15px;
+        }
+        #card-error, #payment-card-error {
+            color:#e74c3c;
+            margin-bottom:15px;
+            font-size:14px;
+        }
+
+        /* Admin table */
+        #admin-table { width:100%; border-collapse: collapse; }
+        #admin-table th, #admin-table td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        #admin-table th { background: #f2f2f2; }
+        body.dark-mode #admin-table td { border-bottom-color: #555; }
+        body.dark-mode #admin-table th { background: #333; color: #fff; }
+
+        .account-dashboard { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:#fff; z-index:3000; overflow-y:auto; }
+        .account-header { background:#000; color:#fff; padding:25px 60px; display:flex; justify-content:space-between; align-items:center; }
+        .account-close { background:#333; color:#fff; border:none; padding:10px 20px; border-radius:6px; cursor:pointer; }
+        .account-content { padding:40px 60px; max-width:1200px; margin:0 auto; }
+        .dashboard-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:25px; margin-bottom:40px; }
+        .dashboard-card { background:#f8f8f8; border-radius:12px; padding:25px; text-align:center; }
+        .card-icon { font-size:34px; margin-bottom:15px; color:#000; }
+        .two-column { display:grid; grid-template-columns:1fr 1fr; gap:40px; }
+        .bookings-list { display:flex; flex-direction:column; gap:20px; margin-bottom:40px; }
+        .booking-item { display:flex; align-items:center; justify-content:space-between; background:#f9f9f9; border-radius:10px; padding:20px; border-left:4px solid #000; }
+        .booking-info { flex:1; }
+        .booking-actions { display:flex; gap:10px; }
+        .booking-actions button { padding:8px 16px; border:none; border-radius:6px; cursor:pointer; font-size:13px; }
+        .btn-pdf { background:#27ae60; color:white; }
+        .btn-modify { background:#f39c12; color:white; }
+        .btn-cancel { background:#e74c3c; color:white; }
+        .quick-actions { display:flex; flex-wrap:wrap; gap:15px; margin-top:30px; }
+        .action-btn { background:#000; color:#fff; border:none; padding:12px 20px; border-radius:8px; cursor:pointer; display:flex; align-items:center; gap:8px; transition: background 0.2s; }
+        .action-btn:hover { background:#333; }
+        .theme-toggle { position:fixed; bottom:30px; left:30px; z-index:9999; }
+        .toggle-switch { display:flex; align-items:center; justify-content:center; width:60px; height:60px; background:#000; border-radius:50%; cursor:pointer; border:none; transition: background 0.2s; }
+        .toggle-switch:hover { background:#333; }
+        .toggle-icon { font-size:24px; color:#fff; }
+        .payment-methods-list { display:flex; flex-direction:column; gap:12px; margin-bottom:25px; }
+        .payment-method-item { display:flex; justify-content:space-between; align-items:center; background:#f5f5f5; padding:15px; border-radius:10px; border-left:4px solid #000; }
+        .payment-method-info { display:flex; flex-direction:column; gap:4px; }
+        .payment-method-brand { font-weight:bold; font-size:16px; }
+        .payment-method-details { font-size:14px; color:#555; }
+        .remove-card-btn { background:#e74c3c; color:white; border:none; padding:8px 16px; border-radius:6px; cursor:pointer; font-size:13px; }
+        .payment-form-container { margin-top:20px; padding:20px; background:#f8f8f8; border-radius:12px; }
+
+        /* Payment method selection in booking modal */
+        .payment-option {
+            margin-bottom: 15px;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .payment-option:hover {
+            background-color: #f5f5f5;
+        }
+        .payment-option.selected {
+            border-color: #000;
+            background-color: #f9f9f9;
+        }
+        body.dark-mode .payment-option {
+            border-color: #555;
+        }
+        body.dark-mode .payment-option:hover {
+            background-color: #3d3d3d;
+        }
+        body.dark-mode .payment-option.selected {
+            border-color: #fff;
+            background-color: #3d3d3d;
+        }
+
+        @media (max-width:900px){ .booking-grid{grid-template-columns:1fr;} .cars-grid{grid-template-columns:1fr;} .contact-content{flex-direction:column;} .contact-info,.contact-form{width:100%;} .dashboard-grid{grid-template-columns:repeat(2,1fr);} .two-column{grid-template-columns:1fr;} .booking-item{flex-direction:column; align-items:flex-start;} .booking-actions{margin-top:15px;} }
+        @media (max-width:600px){ .dashboard-grid{grid-template-columns:1fr;} }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">
+        <img src="naslov.png" alt="Public Rent a Car">
+    </div>
+    <nav>
+        <a href="#home">Home</a>
+        <a href="#cars">Cars</a>
+        <a href="#about">Our Company</a>
+        <a href="#cont">Contact</a>
+        <a href="#" id="loginBtn">Login</a>
+        <a href="#cars" onclick="window.search(); return false;" style="border:1px solid #fff;padding:8px 14px;border-radius:4px;">Book Now</a>
+    </nav>
+</header>
+
+<button id="scrollTopBtn">↑</button>
+<div id="toast"></div>
+
+<section class="hero" id="home">
+    <div class="booking-box">
+        <h2>Book your vehicle</h2>
+        <div class="booking-fields">
+            <div class="booking-field location">
+                <label>Pickup location</label>
+                <input type="text" id="location" value="Skopje International Airport">
+            </div>
+            <div class="booking-field">
+                <label>Date from</label>
+                <input type="date" id="dateFrom">
+            </div>
+            <div class="booking-field">
+                <label>Time from</label>
+                <input type="time" id="timeFrom" value="10:00">
+                <div id="timeFromError" class="time-error"></div>
+            </div>
+            <div class="booking-field">
+                <label>Date to</label>
+                <input type="date" id="dateTo">
+            </div>
+            <div class="booking-field">
+                <label>Time to</label>
+                <input type="time" id="timeTo" value="10:00">
+                <div id="timeToError" class="time-error"></div>
+            </div>
+            <div class="booking-field">
+                <button onclick="window.search()" id="searchBtn">Search</button>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="cars" id="cars">
+    <h2>Our cars</h2>
+    <div class="sort-bar">
+        <select id="sortPrice" class="sort-select">
+            <option value="default">Sort by</option>
+            <option value="asc">Price: Low to High</option>
+            <option value="desc">Price: High to Low</option>
+        </select>
+    </div>
+    <div class="cars-grid" id="cars-grid"></div>
+    <div id="loading-spinner" class="spinner" style="display:none;"></div>
+    <div class="pagination" id="pagination"></div>
+</section>
+
+<section id="about" class="cars">
+    <h2>Our Company</h2>
+    <p>**PUBLIC Car Rental** is a modern and reliable car rental company based in Skopje, dedicated to providing a smooth, comfortable, and hassle-free experience for every customer.</p>
+    <p>We offer a wide range of vehicles — from economical city cars to comfortable family and business models — all regularly maintained and ready for safe travel.</p>
+    <p>Our mission is simple: flexible rental terms, transparent pricing, and professional service you can trust. No hidden fees, no complications — just clean driving and complete freedom on the road.</p>
+    <p>Whether you are a tourist exploring North Macedonia or a business traveler needing dependable transportation, PUBLIC Car Rental ensures quality, convenience, and support every step of the way.</p>
+    <p>Choose PUBLIC Car Rental and enjoy reliable mobility tailored to your needs.</p>
+    <div class="about-images">
+        <img src="office.jpeg" alt="Our car fleet">
+        <img src="inside.jpeg" alt="Our office">
+        <img src="service.jpeg" alt="Customer service">
+    </div>
+</section>
+
+<div id="loginModal" class="login-modal">
+    <div class="login-modal-content">
+        <span class="login-close" id="loginClose">✖</span>
+        <div class="login-tabs">
+            <div class="login-tab active" data-tab="login">Login</div>
+            <div class="login-tab" data-tab="register">Register</div>
+        </div>
+        <div id="loginForm" class="login-form active">
+            <h3>Welcome Back</h3>
+            <div class="login-error" id="loginError"></div>
+            <input type="email" id="loginEmail" placeholder="Email address">
+            <input type="password" id="loginPassword" placeholder="Password">
+            <button onclick="window.handleLogin()">Login</button>
+            <a href="#" class="forgot-link">Forgot password?</a>
+        </div>
+        <div id="registerForm" class="login-form">
+            <h3>Create Account</h3>
+            <div class="login-error" id="registerError"></div>
+            <input type="text" id="registerName" placeholder="Full name">
+            <input type="email" id="registerEmail" placeholder="Email address">
+            <input type="password" id="registerPassword" placeholder="Password (min 6 characters)">
+            <input type="password" id="registerConfirm" placeholder="Confirm password">
+            <button onclick="window.handleRegister()">Create Account</button>
+        </div>
+    </div>
+</div>
+
+<div id="car-detail-modal">
+    <div class="modal-content">
+        <span class="close" onclick="window.closeCarDetailModal()">✖</span>
+        <div class="car-detail-grid">
+            <div class="car-detail-images">
+                <img id="detail-main-image" src="" alt="Car" class="detail-main-image">
+                <div class="thumbnail-gallery" id="thumbnail-gallery"></div>
+            </div>
+            <div class="car-detail-info">
+                <div>
+                    <h2 id="detail-car-name"></h2>
+                    <div class="detail-company-rating">
+                        <span>Excellent</span> 500+ reviews
+                    </div>
+                </div>
+                <div class="detail-price-box">
+                    <div>
+                        <span class="detail-price-value" id="detail-price-per-day"></span>
+                        <span class="detail-price-per-day"> / day</span>
+                    </div>
+                </div>
+                <div class="detail-features-grid" id="detail-features-grid"></div>
+                <div class="detail-free-services">
+                    <h4>✓ We give you the following for free</h4>
+                    <ul>
+                        <li>Free Cancellation</li>
+                        <li>24/7 Customer Support</li>
+                        <li>Booking Amendments</li>
+                    </ul>
+                </div>
+                <h4 style="margin-bottom:10px;">✓ Plus your rental includes</h4>
+                <div class="detail-included-services">
+                    <div class="detail-included-item">Unlimited Mileage</div>
+                    <div class="detail-included-item">Winter Service Charge</div>
+                    <div class="detail-included-item">Collision Damage Waiver</div>
+                    <div class="detail-included-item">Free Breakdown Assistance</div>
+                    <div class="detail-included-item">VAT</div>
+                    <div class="detail-included-item">Third Party Liability</div>
+                    <div class="detail-included-item">Theft Waiver (THW)</div>
+                </div>
+                <button id="book-from-detail-btn" class="detail-reserve-btn">Reserve Now</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- BOOKING MODAL - with payment method selection -->
+<div id="booking-modal">
+    <div class="modal-content">
+        <span class="close" onclick="window.closeModal()">✖</span>
+        <h2 id="modal-car-name">Book Your Vehicle</h2>
+        <div id="booking-details">
+            <p><strong>Pickup Location:</strong> <span id="modal-pickup">Skopje International Airport</span></p>
+            <p><strong>Pickup:</strong> <span id="modal-date-from"></span> at <span id="modal-time-from"></span></p>
+            <p><strong>Dropoff:</strong> <span id="modal-date-to"></span> at <span id="modal-time-to"></span></p>
+            <p><strong>Days:</strong> <span id="modal-days">1</span></p>
+        </div>
+        <h3>Additional drivers (€16 per extra driver)</h3>
+        <input type="number" id="additional-drivers" min="0" value="0" class="extras-calc">
+        <h3>Optional extras</h3>
+        <label>Child seats (€20 each)</label>
+        <input type="number" id="child-seat" min="0" value="0" class="extras-calc">
+        <label>Booster seats (€20 each)</label>
+        <input type="number" id="booster-seat" min="0" value="0" class="extras-calc">
+        <label style="display: flex; align-items: center; gap: 10px;">
+            <input type="checkbox" id="snow-chains" class="extras-calc" style="width: auto;"> Snow chains (€20)
+        </label>
+        <h3 id="modal-total">Total: €0.00</h3>
+
+        <!-- PAYMENT METHOD SELECTION -->
+        <div style="border-top:1px solid #ddd; padding-top:20px; margin-top:10px;">
+            <h3>Payment Method</h3>
+
+            <div style="margin-bottom: 20px;">
+                <div class="payment-option" id="new-card-option" style="cursor:pointer;">
+                    <label style="display: flex; align-items: center; gap: 10px; cursor:pointer;">
+                        <input type="radio" name="paymentMethod" value="new" checked> 💳 Pay with new card
+                    </label>
+                </div>
+
+                <div class="payment-option" id="saved-card-option" style="cursor:pointer;">
+                    <label style="display: flex; align-items: center; gap: 10px; cursor:pointer;">
+                        <input type="radio" name="paymentMethod" value="saved"> 💾 Use saved card
+                    </label>
+                </div>
+            </div>
+
+            <div id="saved-card-select" style="display: none; margin-bottom: 15px;">
+                <label>Select saved card:</label>
+                <select id="saved-cards-dropdown" class="sort-select" style="width: 100%;">
+                    <option value="">Loading...</option>
+                </select>
+            </div>
+
+            <div id="new-card-section">
+                <div id="card-element"></div>
+                <div id="card-error"></div>
+            </div>
+
+            <button id="pay-button" class="action-btn" style="width:100%; margin-top:10px;">Pay & Confirm Booking</button>
+        </div>
+    </div>
+</div>
+
+<div id="modify-modal">
+    <div class="modal-content">
+        <span class="close" onclick="window.closeModifyModal()">✖</span>
+        <h2>Modify Booking</h2>
+        <div id="modify-booking-details">
+            <p><strong>Car:</strong> <span id="modify-car-name"></span></p>
+            <p><strong>Pickup Location:</strong> <span id="modify-pickup">Skopje International Airport</span></p>
+            <p><strong>Current:</strong> <span id="modify-current-dates"></span></p>
+        </div>
+        <label>New Date From</label>
+        <input type="date" id="modify-dateFrom">
+        <label>New Time From</label>
+        <input type="time" id="modify-timeFrom" value="10:00">
+        <label>New Date To</label>
+        <input type="date" id="modify-dateTo">
+        <label>New Time To</label>
+        <input type="time" id="modify-timeTo" value="10:00">
+        <p id="modify-error" style="color:#e74c3c;"></p>
+        <button id="confirm-modify-btn">Confirm Modification</button>
+    </div>
+</div>
+
+<div id="edit-info-modal">
+    <div class="modal-content">
+        <span class="close" onclick="window.closeEditInfoModal()">✖</span>
+        <h2>Edit Personal Information</h2>
+        <form id="edit-info-form">
+            <label>Full Name</label>
+            <input type="text" id="edit-name" placeholder="Enter your full name">
+            <label>Phone Number</label>
+            <input type="tel" id="edit-phone" placeholder="Enter your phone number">
+            <label>Driver's License</label>
+            <input type="text" id="edit-license" placeholder="Enter your driver's license number">
+            <button type="submit">Save Changes</button>
+        </form>
+    </div>
+</div>
+
+<!-- Admin Panel Modal -->
+<div id="admin-modal">
+    <div class="modal-content">
+        <span class="close" onclick="window.closeAdminModal()">✖</span>
+        <h2>Admin Panel – Car Overview</h2>
+        <div style="margin: 20px 0;">
+            <button onclick="window.refreshAdminData()" style="background: #000; color: #fff; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer;">⟳ Refresh</button>
+        </div>
+        <div style="overflow-x: auto;">
+            <table id="admin-table">
+                <thead>
+                <tr>
+                    <th>Car</th>
+                    <th>Total Bookings</th>
+                    <th>Total Revenue</th>
+                    <th>Registration Expiry</th>
+                    <th>Maintenance Due</th>
+                    <th>Notes</th>
+                </tr>
+                </thead>
+                <tbody id="admin-table-body">
+                <tr><td colspan="6" style="text-align:center; padding:40px;">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<section class="contact-wrapper" id="cont">
+    <div class="map">
+        <iframe src="https://www.google.com/maps?q=Skopje%20International%20Airport&output=embed" allowfullscreen="" loading="lazy"></iframe>
+    </div>
+    <div class="contact-content">
+        <div class="contact-info">
+            <h2>CONTACT</h2>
+            <div class="info-block"><strong>Location</strong><p>Skopje International Airport (in terminal)</p></div>
+            <div class="info-block"><strong>Phone</strong><p>+389 75 33 66 33</p></div>
+            <div class="info-block"><strong>Rent a Car Skopje</strong><p>+389 72 70 07 93</p></div>
+            <div class="info-block"><strong>Service</strong><p>+389 72 75 38 23</p></div>
+            <div class="info-block"><strong>E-mail address</strong><p>info@public.mk</p></div>
+        </div>
+        <div class="contact-form">
+            <h2>SEND MESSAGE</h2>
+            <form id="contactForm">
+                <input type="text" id="name" placeholder="Full name">
+                <input type="text" id="phone" placeholder="Phone">
+                <input type="email" id="email" placeholder="E-mail address">
+                <input type="text" id="subject" placeholder="Subject">
+                <textarea id="message" placeholder="Message"></textarea>
+                <button type="submit">Send message</button>
+                <p class="form-status" id="formStatus"></p>
+            </form>
+        </div>
+    </div>
+</section>
+
+<!-- Account Dashboard -->
+<div id="accountDashboard" class="account-dashboard">
+    <div class="account-header">
+        <h2>My Account</h2>
+        <button class="account-close" onclick="window.closeAccount()">✖ Close</button>
+    </div>
+    <div class="account-content">
+        <div class="welcome-section">
+            <div class="welcome-text">
+                <h3>Welcome back, <span id="userName">Guest</span>!</h3>
+                <p>Last login: <span id="lastLogin">-</span></p>
+            </div>
+            <button class="logout-btn" onclick="window.logout()">Logout</button>
+        </div>
+
+        <div class="dashboard-grid">
+            <div class="dashboard-card"><div class="card-icon">🚗</div><h4>Active Rentals</h4><p id="activeRentals">0</p><small>Currently rented</small></div>
+            <div class="dashboard-card"><div class="card-icon">📅</div><h4>Upcoming</h4><p id="upcomingBookings">0</p><small>Future reservations</small></div>
+            <div class="dashboard-card"><div class="card-icon">✅</div><h4>Completed</h4><p id="completedRentals">0</p><small>Past rentals</small></div>
+            <div class="dashboard-card"><div class="card-icon">⭐</div><h4>Member Since</h4><p id="memberSince">2026</p><small>Year joined</small></div>
+        </div>
+
+        <h3 class="section-title">My Bookings</h3>
+        <div class="bookings-list" id="bookingsList"></div>
+
+        <div class="two-column">
+            <div>
+                <h3 class="section-title">Personal Information</h3>
+                <div class="info-card">
+                    <div class="info-row"><span class="info-label">Full Name:</span><span class="info-value" id="userFullName">-</span></div>
+                    <div class="info-row"><span class="info-label">Email:</span><span class="info-value" id="userEmail">-</span></div>
+                    <div class="info-row"><span class="info-label">Phone:</span><span class="info-value" id="userPhone">-</span></div>
+                    <div class="info-row"><span class="info-label">Driver's License:</span><span class="info-value" id="userLicense">Not added</span></div>
+                    <button class="edit-btn" onclick="window.openEditInfoModal()">Edit Information</button>
+                </div>
+                <div class="quick-actions">
+                    <button class="action-btn" onclick="window.newBooking()"><span>➕</span> New Booking</button>
+                    <button class="action-btn secondary" onclick="window.managePayment()"><span>💳</span> Payment Methods</button>
+                    <!-- Admin Panel Button (hidden by default, shown for admins) -->
+                    <button class="action-btn admin-only" id="adminPanelBtn" style="display:none;" onclick="window.openAdminPanel()"><span>🛠️</span> Admin Panel</button>
+                </div>
+            </div>
+            <div>
+                <h3 class="section-title">Recent Activity</h3>
+                <ul class="activity-list" id="activityList"></ul>
+            </div>
+        </div>
+
+        <h3 class="section-title" style="margin-top:40px;">💳 Payment Methods</h3>
+        <div id="paymentMethodsList" class="payment-methods-list">
+            <p style="color:#666; padding:15px; text-align:center;">No saved payment methods.</p>
+        </div>
+
+        <!-- FIXED: Payment form with proper structure -->
+        <div class="payment-form-container">
+            <h4 style="margin-bottom:15px;">Add new card</h4>
+            <input type="text" id="cardholder-name" placeholder="Cardholder name" style="width:100%; padding:12px; margin-bottom:15px; border:1px solid #ddd; border-radius:6px;">
+            <div id="payment-card-element" style="padding:12px; border:1px solid #ddd; border-radius:6px; background:white; margin-bottom:15px;"></div>
+            <div id="payment-card-error" style="color:#e74c3c; margin-bottom:15px;"></div>
+            <button id="save-card-button" style="background:#000; color:white; border:none; padding:12px 24px; border-radius:6px; cursor:pointer; font-weight:bold;">Save Card</button>
+        </div>
+    </div>
+</div>
+
+<footer>
+    <p>&copy; 2026 PUBLIC Rent a Car. All rights reserved. | <a href="#home">Back to top</a></p>
+</footer>
+
+<div class="theme-toggle">
+    <button class="toggle-switch" id="themeToggle" onclick="window.toggleTheme()">
+        <span class="toggle-icon">☀️</span>
+    </button>
+</div>
+
+<script type="module">
+    // ------------------------------------------------------------
+    // 1. IMPORTS
+    // ------------------------------------------------------------
+    import { auth, db } from '/src/firebase.js';
+    import {
+        signInWithEmailAndPassword,
+        createUserWithEmailAndPassword,
+        signOut,
+        updateProfile
+    } from 'firebase/auth';
+    import {
+        doc,
+        getDoc,
+        setDoc,
+        updateDoc,
+        arrayUnion,
+        arrayRemove,
+        collection,
+        query,
+        where,
+        getDocs,
+        addDoc,
+        serverTimestamp,
+        orderBy
+    } from 'firebase/firestore';
+
+    // ------------------------------------------------------------
+    // 2. STRIPE
+    // ------------------------------------------------------------
+    const stripe = Stripe('pk_test_TYooMQauvdEDq54NiTphI7jx');
+    const elements = stripe.elements();
+    let cardElement = null;
+    let paymentCardElement = null;
+
+
+    // FIXED: Initialize card element for booking modal
+    function initPaymentCardElement() {
+        console.log('🔄 Initializing payment card element...');
+
+        const mountElement = document.getElementById('payment-card-element');
+        if (!mountElement) {
+            console.error('❌ #payment-card-element not found in DOM');
+            return;
+        }
+
+        // ✅ НЕ креирај нов ако веќе постои
+        if (paymentCardElement) {
+            console.log('⚠️ Card element already initialized');
+            return;
+        }
+
+        paymentCardElement = elements.create('card', {
+            style: {
+                base: {
+                    fontSize: '16px',
+                    color: '#32325d',
+                    fontFamily: '"Segoe UI", Arial, sans-serif',
+                    '::placeholder': { color: '#aab7c4' }
+                }
+            }
+        });
+
+        paymentCardElement.mount('#payment-card-element');
+
+        paymentCardElement.on('change', (event) => {
+            const errorEl = document.getElementById('payment-card-error');
+            if (errorEl) {
+                errorEl.textContent = event.error ? event.error.message : '';
+            }
+        });
+
+        console.log('✅ Payment card element mounted');
+    }
+
+    // FIXED: Initialize payment card element for account dashboard
+
+    // ------------------------------------------------------------
+    // 3. GLOBAL VARIABLES
+    // ------------------------------------------------------------
+    let allCars = [];
+    let currentPage = 1;
+    const carsPerPage = 6;
+
+    // ------------------------------------------------------------
+    // 4. TIME VALIDATION
+    // ------------------------------------------------------------
+    function validateTimes() {
+        const dateFrom = document.getElementById('dateFrom').value;
+        const timeFrom = document.getElementById('timeFrom').value;
+        const dateTo = document.getElementById('dateTo').value;
+        const timeTo = document.getElementById('timeTo').value;
+
+        const fromEl = document.getElementById('timeFrom');
+        const toEl = document.getElementById('timeTo');
+        const fromError = document.getElementById('timeFromError');
+        const toError = document.getElementById('timeToError');
+
+        fromEl?.classList.remove('invalid-time');
+        toEl?.classList.remove('invalid-time');
+        fromError?.classList.remove('show');
+        toError?.classList.remove('show');
+
+        if (dateFrom === dateTo && timeFrom > timeTo) {
+            toEl?.classList.add('invalid-time');
+            if (toError) {
+                toError.textContent = 'Dropoff time cannot be before pickup time on the same day.';
+                toError.classList.add('show');
+            }
+            return false;
+        }
+        return true;
+    }
+
+    document.getElementById('timeFrom')?.addEventListener('change', validateTimes);
+    document.getElementById('timeTo')?.addEventListener('change', validateTimes);
+    document.getElementById('dateFrom')?.addEventListener('change', validateTimes);
+    document.getElementById('dateTo')?.addEventListener('change', validateTimes);
+
+    // ------------------------------------------------------------
+    // 5. AVAILABILITY FILTERING
+    // ------------------------------------------------------------
+    async function filterAvailableCars(cars, dateFrom, dateTo, timeFrom, timeTo) {
+        if (!db || !cars.length) return cars;
+        const carIds = cars.map(car => car.id || car.vehicle_id).filter(Boolean);
+        if (carIds.length === 0) return cars;
+
+        const requestedStart = new Date(dateFrom + 'T' + timeFrom + ':00');
+        const requestedEnd = new Date(dateTo + 'T' + timeTo + ':00');
+
+        const bookedCarIds = new Set();
+
+        const chunkSize = 10;
+        for (let i = 0; i < carIds.length; i += chunkSize) {
+            const chunk = carIds.slice(i, i + chunkSize);
+            try {
+                const bookingsRef = collection(db, 'bookings');
+                const q = query(
+                    bookingsRef,
+                    where('carId', 'in', chunk)
+                );
+                const snapshot = await getDocs(q);
+                snapshot.docs.forEach(doc => {
+                    const booking = doc.data();
+                    if (booking.status !== 'confirmed' && booking.status !== 'active') return;
+                    const bookingStart = new Date(booking.pickupDateTime);
+                    const bookingEnd = new Date(booking.dropoffDateTime);
+                    if (requestedStart <= bookingEnd && requestedEnd >= bookingStart) {
+                        bookedCarIds.add(booking.carId);
+                    }
+                });
+            } catch (error) {
+                console.error('Error filtering for chunk:', error);
+            }
+        }
+
+        return cars.filter(car => !bookedCarIds.has(car.id || car.vehicle_id));
+    }
+
+    // ------------------------------------------------------------
+    // 6. HELPER FUNCTIONS
+    // ------------------------------------------------------------
+    function getCarFeature(car, keyword) {
+        if (!Array.isArray(car.features)) return null;
+        for (let f of car.features) {
+            if (f.toLowerCase().includes(keyword.toLowerCase())) {
+                return f;
+            }
+        }
+        return null;
+    }
+
+    function renderCarInfo(car) {
+        const parts = [];
+        const transmission = getCarFeature(car, 'manual') || getCarFeature(car, 'automatic');
+        if (transmission) parts.push(transmission);
+        const fuel = getCarFeature(car, 'petrol') || getCarFeature(car, 'diesel') || getCarFeature(car, 'electric') || getCarFeature(car, 'hybrid');
+        if (fuel) parts.push(fuel);
+        const seats = getCarFeature(car, 'seats');
+        if (seats) parts.push(seats);
+        if (car.features && car.features.length) {
+            const filtered = car.features.filter(f =>
+                !f.toLowerCase().includes('usb') &&
+                !f.toLowerCase().includes('abs') &&
+                !f.toLowerCase().includes('esp') &&
+                !f.toLowerCase().includes('manual') &&
+                !f.toLowerCase().includes('automatic') &&
+                !f.toLowerCase().includes('petrol') &&
+                !f.toLowerCase().includes('diesel') &&
+                !f.toLowerCase().includes('electric') &&
+                !f.toLowerCase().includes('hybrid') &&
+                !f.toLowerCase().includes('seats')
+            );
+            parts.push(...filtered.map(f => f.toUpperCase()));
+        }
+        return parts.join(' · ') || '';
+    }
+
+    // ------------------------------------------------------------
+    // 7. SORT & PAGINATION
+    // ------------------------------------------------------------
+    function sortCars(cars) {
+        const sortOption = document.getElementById('sortPrice').value;
+        if (sortOption === 'asc') {
+            return [...cars].sort((a, b) => (a.lead_price?.price_per_day || 50) - (b.lead_price?.price_per_day || 50));
+        } else if (sortOption === 'desc') {
+            return [...cars].sort((a, b) => (b.lead_price?.price_per_day || 50) - (a.lead_price?.price_per_day || 50));
+        }
+        return cars;
+    }
+
+    function renderPaginatedCars(cars) {
+        const grid = document.getElementById('cars-grid');
+        const paginationDiv = document.getElementById('pagination');
+        if (!grid) return;
+        grid.innerHTML = '';
+
+        if (cars.length === 0) {
+            grid.innerHTML = '<p style="text-align:center; padding:20px;">No cars available for selected dates.</p>';
+            if (paginationDiv) paginationDiv.innerHTML = '';
+            return;
+        }
+
+        const sortedCars = sortCars(cars);
+        const start = (currentPage - 1) * carsPerPage;
+        const end = start + carsPerPage;
+        const paginatedCars = sortedCars.slice(start, end);
+
+        paginatedCars.forEach(car => {
+            const card = document.createElement('div');
+            card.className = 'car-card';
+            const image = car.images?.length ? car.images[0].url : 'images/default-car.png';
+            const carJson = JSON.stringify(car).replace(/"/g, '&quot;');
+            card.innerHTML = `<img src="${image}"><h3>${car.make} ${car.model}</h3><p>${renderCarInfo(car)}</p><div class="price">$${car.lead_price?.price_per_day || 50} / day</div><button onclick='window.openCarDetailModal(${carJson})'>View Details</button>`;
+            grid.appendChild(card);
+        });
+
+        const totalPages = Math.ceil(cars.length / carsPerPage);
+        if (paginationDiv) {
+            paginationDiv.innerHTML = '';
+            for (let i = 1; i <= totalPages; i++) {
+                const btn = document.createElement('button');
+                btn.textContent = i;
+                if (i === currentPage) btn.classList.add('active');
+                btn.onclick = () => {
+                    currentPage = i;
+                    renderPaginatedCars(cars);
+                    document.getElementById('cars')?.scrollIntoView({ behavior: 'smooth' });
+                };
+                paginationDiv.appendChild(btn);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------
+    // 8. FIRESTORE USER FUNCTIONS
+    // ------------------------------------------------------------
+    async function createUserDocument(user, additionalData = {}) {
+        if (!db || !user) return;
+        const userRef = doc(db, 'users', user.uid);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) {
+            const userData = {
+                uid: user.uid,
+                email: user.email,
+                displayName: user.displayName || '',
+                phone: additionalData.phone || '',
+                license: additionalData.license || '',
+                memberSince: new Date().toISOString(),
+                paymentMethods: [],
+                isAdmin: false,
+                ...additionalData
+            };
+            await setDoc(userRef, userData);
+        }
+    }
+
+    async function loadUserData(user) {
+        if (!db || !user) return null;
+        try {
+            const userRef = doc(db, 'users', user.uid);
+            const userSnap = await getDoc(userRef);
+            return userSnap.exists() ? userSnap.data() : null;
+        } catch (error) {
+            console.error('Error loading user:', error);
+            return null;
+        }
+    }
+
+    async function updateLastLogin(user) {
+        if (!db || !user) return;
+        try {
+            const userRef = doc(db, 'users', user.uid);
+            const userSnap = await getDoc(userRef);
+            const now = new Date().toISOString();
+            const loginData = { lastLoginAt: now, userAgent: navigator.userAgent };
+            if (!userSnap.exists()) {
+                await setDoc(userRef, { uid: user.uid, email: user.email, displayName: user.displayName || '', ...loginData, isAdmin: false });
+            } else {
+                await updateDoc(userRef, loginData);
+            }
+        } catch (error) {
+            console.error('Error updating lastLogin:', error);
+        }
+    }
+
+    // ------------------------------------------------------------
+    // 9. EMAIL NOTIFICATION
+    // ------------------------------------------------------------
+    async function sendEmailNotification(type, data) {
+        console.log(`📧 Email notification (${type}):`, data);
+        if (db) {
+            try {
+                const notifRef = collection(db, 'notifications');
+                await addDoc(notifRef, {
+                    type,
+                    data,
+                    sentAt: new Date().toISOString(),
+                    status: 'pending'
+                });
+            } catch (e) {
+                console.error('Error saving notification:', e);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------
+    // 10. TOAST
+    // ------------------------------------------------------------
+    function showToast(message, duration = 3000) {
+        const toast = document.getElementById('toast');
+        if (!toast) return;
+        toast.textContent = message;
+        toast.classList.add('show');
+        setTimeout(() => {
+            toast.classList.remove('show');
+        }, duration);
+    }
+
+    // ------------------------------------------------------------
+    // 11. PDF GENERATION
+    // ------------------------------------------------------------
+    async function downloadBookingPDF(booking) {
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        doc.setFontSize(20);
+        doc.text('PUBLIC Rent a Car - Booking Confirmation', 20, 20);
+        doc.setFontSize(12);
+        doc.text(`Booking ID: ${booking.bookingId || booking.id}`, 20, 40);
+        doc.text(`Car: ${booking.carMake || ''} ${booking.carModel || ''}`, 20, 50);
+        doc.text(`Pickup Location: ${booking.pickupLocation}`, 20, 60);
+        doc.text(`Pickup: ${new Date(booking.pickupDateTime).toLocaleString()}`, 20, 70);
+        doc.text(`Dropoff: ${new Date(booking.dropoffDateTime).toLocaleString()}`, 20, 80);
+        doc.text(`Days: ${booking.days || 1}`, 20, 90);
+        doc.text(`Price per day: €${booking.pricePerDay || 50}`, 20, 100);
+        doc.text(`Extras: Additional Drivers: ${booking.extras?.additionalDrivers || 0}, Child Seats: ${booking.extras?.childSeats || 0}, Booster Seats: ${booking.extras?.boosterSeats || 0}, Snow Chains: ${booking.extras?.snowChains ? 'Yes' : 'No'}`, 20, 110);
+        doc.text(`Total: €${booking.total?.toFixed(2) || booking.total}`, 20, 130);
+        doc.text(`Customer: ${booking.userName || ''} (${booking.userEmail || ''})`, 20, 150);
+        doc.text(`Booking Date: ${booking.timestamp ? new Date(booking.timestamp).toLocaleString() : ''}`, 20, 160);
+        doc.save(`booking_${booking.bookingId || booking.id}.pdf`);
+    }
+
+    // ------------------------------------------------------------
+    // 12. BOOKING FUNCTIONS
+    // ------------------------------------------------------------
+    window.confirmBooking = async function(paymentMethodId) {
+        if (!db) return { success: false, error: 'Firestore not initialized' };
+        if (!auth.currentUser) return { success: false, error: 'Not logged in' };
+        if (!window.currentBookingCar) return { success: false, error: 'No car selected' };
+
+        const car = window.currentBookingCar;
+        const dateFrom = document.getElementById('dateFrom')?.value;
+        const timeFrom = document.getElementById('timeFrom')?.value;
+        const dateTo = document.getElementById('dateTo')?.value;
+        const timeTo = document.getElementById('timeTo')?.value;
+        const location = document.getElementById('location')?.value || 'Skopje International Airport';
+
+        if (!dateFrom || !timeFrom || !dateTo || !timeTo) return { success: false, error: 'Missing dates or times' };
+
+        const pickupDateTime = new Date(dateFrom + 'T' + timeFrom + ':00').toISOString();
+        const dropoffDateTime = new Date(dateTo + 'T' + timeTo + ':00').toISOString();
+
+        const days = getDaysBetween(pickupDateTime, dropoffDateTime);
+        const pricePerDay = Number(car.lead_price?.price_per_day) || 50;
+        const basePrice = pricePerDay * days;
+
+        const extras = {
+            additionalDrivers: parseInt(document.getElementById('additional-drivers')?.value) || 0,
+            childSeats: parseInt(document.getElementById('child-seat')?.value) || 0,
+            boosterSeats: parseInt(document.getElementById('booster-seat')?.value) || 0,
+            snowChains: document.getElementById('snow-chains')?.checked || false
+        };
+        const extrasTotal = (extras.additionalDrivers * 16) + (extras.childSeats * 20) + (extras.boosterSeats * 20) + (extras.snowChains ? 20 : 0);
+        const total = basePrice + extrasTotal;
+
+        const bookingData = {
+            bookingId: 'BOOK-' + Date.now(),
+            carId: car.id || car.vehicle_id || 'unknown',
+            carMake: car.make || '',
+            carModel: car.model || '',
+            carImage: car.images?.[0]?.url || '',
+            pickupDateTime,
+            dropoffDateTime,
+            dateFrom,
+            timeFrom,
+            dateTo,
+            timeTo,
+            days,
+            pricePerDay,
+            basePrice,
+            pickupLocation: location,
+            userId: auth.currentUser.uid,
+            userEmail: auth.currentUser.email,
+            userName: auth.currentUser.displayName || auth.currentUser.email.split('@')[0],
+            extras,
+            extrasTotal,
+            total,
+            status: 'confirmed',
+            createdAt: serverTimestamp(),
+            timestamp: new Date().toISOString(),
+            paymentMethodId: paymentMethodId || null
+        };
+
+        try {
+            const bookingsRef = collection(db, 'bookings');
+            const docRef = await addDoc(bookingsRef, bookingData);
+            console.log('✅ Booking saved with ID:', docRef.id);
+            return { success: true, bookingId: docRef.id, data: bookingData };
+        } catch (error) {
+            console.error('Error saving booking:', error);
+            return { success: false, error: error.message };
+        }
+    };
+
+    window.getUserBookings = async function() {
+        const user = auth.currentUser;
+        if (!user) return [];
+        try {
+            const bookingsRef = collection(db, 'bookings');
+            const q = query(
+                bookingsRef,
+                where('userId', '==', user.uid),
+                orderBy('createdAt', 'desc')
+            );
+            const snapshot = await getDocs(q);
+            const bookings = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            return bookings;
+        } catch (error) {
+            console.error('Error fetching bookings:', error);
+            return [];
+        }
+    };
+
+    window.isCarAvailable = async function(carId, pickupDateTime, dropoffDateTime, excludeBookingId = null) {
+        if (!carId || !pickupDateTime || !dropoffDateTime) return false;
+        try {
+            const bookingsRef = collection(db, 'bookings');
+            let q = query(
+                bookingsRef,
+                where('carId', '==', carId),
+                where('status', 'in', ['confirmed', 'active'])
+            );
+            const snapshot = await getDocs(q);
+            const requestedStart = new Date(pickupDateTime);
+            const requestedEnd = new Date(dropoffDateTime);
+
+            for (const doc of snapshot.docs) {
+                if (excludeBookingId && doc.id === excludeBookingId) continue;
+                const booking = doc.data();
+                const existingStart = new Date(booking.pickupDateTime);
+                const existingEnd = new Date(booking.dropoffDateTime);
+                if (requestedStart <= existingEnd && requestedEnd >= existingStart) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (error) {
+            console.error('Error checking availability:', error);
+            return false;
+        }
+    };
+
+    function getDaysBetween(startISO, endISO) {
+        const start = new Date(startISO);
+        const end = new Date(endISO);
+        const diff = end - start;
+        return Math.max(1, Math.ceil(diff / (1000 * 60 * 60 * 24)));
+    }
+
+    window.closeModal = function() {
+        const modal = document.getElementById('booking-modal');
+        if (modal) modal.style.display = 'none';
+        window.currentBookingCar = null;
+    };
+
+    window.calculateTotalStandalone = function() {
+        const car = window.currentBookingCar;
+        if (!car) return 0;
+        const pricePerDay = Number(car.lead_price?.price_per_day) || 50;
+        const dateFrom = document.getElementById('dateFrom')?.value;
+        const timeFrom = document.getElementById('timeFrom')?.value;
+        const dateTo = document.getElementById('dateTo')?.value;
+        const timeTo = document.getElementById('timeTo')?.value;
+        if (!dateFrom || !timeFrom || !dateTo || !timeTo) return 0;
+
+        const pickupDateTime = new Date(dateFrom + 'T' + timeFrom + ':00').toISOString();
+        const dropoffDateTime = new Date(dateTo + 'T' + timeTo + ':00').toISOString();
+
+        const days = getDaysBetween(pickupDateTime, dropoffDateTime);
+
+        const daysEl = document.getElementById('modal-days');
+        if (daysEl) daysEl.innerText = days;
+
+        const baseTotal = pricePerDay * days;
+
+        const addDrivers = parseInt(document.getElementById('additional-drivers')?.value) || 0;
+        const child = parseInt(document.getElementById('child-seat')?.value) || 0;
+        const booster = parseInt(document.getElementById('booster-seat')?.value) || 0;
+        const snow = document.getElementById('snow-chains')?.checked ? 1 : 0;
+
+        const extrasTotal = (addDrivers * 16) + (child * 20) + (booster * 20) + (snow * 20);
+        const total = baseTotal + extrasTotal;
+
+        const totalEl = document.getElementById('modal-total');
+        if (totalEl) totalEl.innerHTML = `Total: €${total.toFixed(2)}`;
+
+        return total;
+    };
+
+    window.updateModalDates = function() {
+        const dateFrom = document.getElementById('dateFrom')?.value;
+        const timeFrom = document.getElementById('timeFrom')?.value;
+        const dateTo = document.getElementById('dateTo')?.value;
+        const timeTo = document.getElementById('timeTo')?.value;
+        const pickup = document.getElementById('location')?.value || 'Skopje International Airport';
+        const elFrom = document.getElementById('modal-date-from');
+        const elTimeFrom = document.getElementById('modal-time-from');
+        const elTo = document.getElementById('modal-date-to');
+        const elTimeTo = document.getElementById('modal-time-to');
+        const elPickup = document.getElementById('modal-pickup');
+        if (elFrom) elFrom.textContent = dateFrom || 'Not selected';
+        if (elTimeFrom) elTimeFrom.textContent = timeFrom || '--:--';
+        if (elTo) elTo.textContent = dateTo || 'Not selected';
+        if (elTimeTo) elTimeTo.textContent = timeTo || '--:--';
+        if (elPickup) elPickup.textContent = pickup;
+        if (window.currentBookingCar) window.calculateTotalStandalone();
+    };
+
+    // ------------------------------------------------------------
+    // CAR DETAIL MODAL
+    // ------------------------------------------------------------
+    window.openCarDetailModal = function(car) {
+        try {
+            window.currentDetailCar = car;
+
+            const modal = document.getElementById('car-detail-modal');
+            if (!modal) return;
+
+            document.getElementById('detail-car-name').innerText = `${car.make || ''} ${car.model || ''}`;
+            const pricePerDay = Number(car.lead_price?.price_per_day) || 50;
+            document.getElementById('detail-price-per-day').innerText = `$${pricePerDay.toFixed(2)}`;
+
+            const mainImage = document.getElementById('detail-main-image');
+            if (mainImage) mainImage.src = car.images?.length ? car.images[0].url : 'images/default-car.png';
+
+            const gallery = document.getElementById('thumbnail-gallery');
+            if (gallery) {
+                gallery.innerHTML = '';
+                if (car.images && car.images.length > 0) {
+                    car.images.forEach((img, index) => {
+                        const thumb = document.createElement('img');
+                        thumb.src = img.url;
+                        thumb.alt = `${car.make} ${car.model} thumbnail ${index+1}`;
+                        thumb.onclick = () => {
+                            if (mainImage) mainImage.src = img.url;
+                            document.querySelectorAll('.thumbnail-gallery img').forEach(t => t.classList.remove('active'));
+                            thumb.classList.add('active');
+                        };
+                        if (index === 0) thumb.classList.add('active');
+                        gallery.appendChild(thumb);
+                    });
+                }
+            }
+
+            const featuresGrid = document.getElementById('detail-features-grid');
+            if (featuresGrid) {
+                featuresGrid.innerHTML = '';
+                if (car.features && Array.isArray(car.features) && car.features.length > 0) {
+                    car.features.slice(0, 6).forEach(f => {
+                        const div = document.createElement('div');
+                        div.className = 'detail-feature-item';
+                        div.innerHTML = `<i>✓</i> ${f}`;
+                        featuresGrid.appendChild(div);
+                    });
+                } else {
+                    featuresGrid.innerHTML = '<p>No specific features listed.</p>';
+                }
+            }
+
+            modal.style.display = 'flex';
+
+            const escapeHandler = (e) => {
+                if (e.key === 'Escape') {
+                    window.closeCarDetailModal();
+                    document.removeEventListener('keydown', escapeHandler);
+                }
+            };
+            document.addEventListener('keydown', escapeHandler);
+        } catch (error) {
+            console.error('Error in openCarDetailModal:', error);
+            alert('Error opening details: ' + error.message);
+        }
+    };
+
+    window.closeCarDetailModal = function() {
+        document.getElementById('car-detail-modal').style.display = 'none';
+        window.currentDetailCar = null;
+    };
+
+    document.getElementById('book-from-detail-btn')?.addEventListener('click', () => {
+        const car = window.currentDetailCar;
+        if (!car) return;
+        window.closeCarDetailModal();
+        window.openModalStandalone(car);
+    });
+
+    window.openModalStandalone = function(car) {
+        window.currentBookingCar = car;
+        const nameEl = document.getElementById('modal-car-name');
+        if (nameEl) nameEl.innerText = `${car.make || ''} ${car.model || ''}`;
+
+        ['additional-drivers', 'child-seat', 'booster-seat'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.value = 0;
+        });
+        const snowEl = document.getElementById('snow-chains');
+        if (snowEl) snowEl.checked = false;
+
+        window.calculateTotalStandalone();
+
+        const modal = document.getElementById('booking-modal');
+        if (modal) {
+            modal.style.display = 'flex';
+            // Load saved cards when modal opens
+            setTimeout(() => {
+                loadSavedCardsDropdown();
+            }, 300);
+        }
+
+        const escapeHandler = (e) => {
+            if (e.key === 'Escape') {
+                window.closeModal();
+                document.removeEventListener('keydown', escapeHandler);
+            }
+        };
+        document.addEventListener('keydown', escapeHandler);
+    };
+
+    function setupExtrasListeners() {
+        const extrasElements = document.querySelectorAll('.extras-calc');
+        extrasElements.forEach(el => {
+            el.removeEventListener('input', window.calculateTotalStandalone);
+            el.removeEventListener('change', window.calculateTotalStandalone);
+            el.addEventListener('input', window.calculateTotalStandalone);
+            el.addEventListener('change', window.calculateTotalStandalone);
+        });
+    }
+
+    // ------------------------------------------------------------
+    // PAYMENT METHOD SELECTION
+    // ------------------------------------------------------------
+    // Radio button change handler
+    document.querySelectorAll('input[name="paymentMethod"]').forEach(radio => {
+        radio.addEventListener('change', function() {
+            const savedCardSelect = document.getElementById('saved-card-select');
+            const newCardSection = document.getElementById('new-card-section');
+
+            if (this.value === 'saved') {
+                savedCardSelect.style.display = 'block';
+                newCardSection.style.display = 'none';
+                loadSavedCardsDropdown(); // Load cards when selected
+            } else {
+                savedCardSelect.style.display = 'none';
+                newCardSection.style.display = 'block';
+            }
+        });
+    });
+
+    // Click handlers for the option divs (to make whole area clickable)
+    document.getElementById('new-card-option')?.addEventListener('click', () => {
+        document.querySelector('input[name="paymentMethod"][value="new"]').checked = true;
+        document.getElementById('saved-card-select').style.display = 'none';
+        document.getElementById('new-card-section').style.display = 'block';
+    });
+
+    document.getElementById('saved-card-option')?.addEventListener('click', () => {
+        document.querySelector('input[name="paymentMethod"][value="saved"]').checked = true;
+        document.getElementById('saved-card-select').style.display = 'block';
+        document.getElementById('new-card-section').style.display = 'none';
+        loadSavedCardsDropdown();
+    });
+
+    // Load saved cards into dropdown
+    async function loadSavedCardsDropdown() {
+        const user = auth.currentUser;
+        if (!user) return;
+
+        try {
+            const userRef = doc(db, 'users', user.uid);
+            const userDoc = await getDoc(userRef);
+            const methods = userDoc.data()?.paymentMethods || [];
+
+            const dropdown = document.getElementById('saved-cards-dropdown');
+            if (!dropdown) return;
+
+            if (methods.length === 0) {
+                dropdown.innerHTML = '<option value="">No saved cards</option>';
+                // Auto-switch to new card if no saved cards
+                document.querySelector('input[name="paymentMethod"][value="new"]').checked = true;
+                document.getElementById('saved-card-select').style.display = 'none';
+                document.getElementById('new-card-section').style.display = 'block';
+            } else {
+                let options = '<option value="">Select a card</option>';
+                methods.forEach(method => {
+                    options += `<option value="${method.id}">${method.brand} •••• ${method.last4} (exp: ${method.expMonth}/${method.expYear})</option>`;
+                });
+                dropdown.innerHTML = options;
+            }
+        } catch (error) {
+            console.error('Error loading saved cards:', error);
+        }
+    }
+
+    // ------------------------------------------------------------
+    // SEARCH FUNCTION
+    // ------------------------------------------------------------
+    window.search = async function() {
+        if (!validateTimes()) return;
+
+        const pickUpDate = document.getElementById('dateFrom')?.value;
+        const pickUpTime = document.getElementById('timeFrom')?.value;
+        const returnDate = document.getElementById('dateTo')?.value;
+        const returnTime = document.getElementById('timeTo')?.value;
+        if (!pickUpDate || !pickUpTime || !returnDate || !returnTime) {
+            alert('Please select both dates and times.');
+            return;
+        }
+
+        const searchBtn = document.getElementById('searchBtn');
+        if (searchBtn) {
+            searchBtn.disabled = true;
+            searchBtn.innerHTML = 'Searching <span class="spinner-small"></span>';
+        }
+
+        await loadCars(pickUpDate, returnDate, pickUpTime, returnTime);
+
+        if (searchBtn) {
+            searchBtn.disabled = false;
+            searchBtn.innerHTML = 'Search';
+        }
+    };
+
+    async function loadCars(pickUpDate, returnDate, pickUpTime, returnTime) {
+        const grid = document.getElementById('cars-grid');
+        const spinner = document.getElementById('loading-spinner');
+        try {
+            if (grid) grid.innerHTML = '';
+            if (spinner) spinner.style.display = 'block';
+            currentPage = 1;
+
+            const pick = new Date(pickUpDate).toISOString().split('T')[0].split('-').reverse().join('-');
+            const ret = new Date(returnDate).toISOString().split('T')[0].split('-').reverse().join('-');
+            const url = `https://www.nova-rentacar.ro/api/v1/cars?pick_up_date=${pick}&delivery_date=${ret}`;
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+            const data = await res.json();
+            if (!data.items || !Array.isArray(data.items)) {
+                if (grid) grid.innerHTML = '<p style="color:red">No cars available</p>';
+                return;
+            }
+            const availableCars = await filterAvailableCars(data.items, pickUpDate, returnDate, pickUpTime, returnTime);
+            allCars = availableCars;
+            renderPaginatedCars(allCars);
+            setTimeout(() => document.getElementById('cars')?.scrollIntoView({ behavior: 'smooth' }), 200);
+        } catch (err) {
+            console.error('Error loading cars:', err);
+            if (grid) grid.innerHTML = `<p style="color:red">Failed to load cars: ${err.message}</p>`;
+        } finally {
+            if (spinner) spinner.style.display = 'none';
+        }
+    }
+
+    document.getElementById('sortPrice')?.addEventListener('change', () => {
+        renderPaginatedCars(allCars);
+    });
+
+    // ------------------------------------------------------------
+    // EDIT PERSONAL INFO
+    // ------------------------------------------------------------
+    window.openEditInfoModal = async function() {
+        const user = auth.currentUser;
+        if (!user) { alert('Please login first.'); return; }
+        const userData = await loadUserData(user) || {};
+        document.getElementById('edit-name').value = user.displayName || '';
+        document.getElementById('edit-phone').value = userData.phone || '';
+        document.getElementById('edit-license').value = userData.license || '';
+        const modal = document.getElementById('edit-info-modal');
+        if (modal) modal.style.display = 'flex';
+    };
+
+    window.closeEditInfoModal = function() {
+        document.getElementById('edit-info-modal').style.display = 'none';
+    };
+
+    document.getElementById('edit-info-form')?.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const user = auth.currentUser;
+        if (!user) return;
+        const newName = document.getElementById('edit-name')?.value.trim();
+        const newPhone = document.getElementById('edit-phone')?.value.trim();
+        const newLicense = document.getElementById('edit-license')?.value.trim();
+        if (!newName) {
+            alert('Name is required.');
+            return;
+        }
+        try {
+            await updateProfile(user, { displayName: newName });
+            const userRef = doc(db, 'users', user.uid);
+            await updateDoc(userRef, {
+                displayName: newName,
+                phone: newPhone,
+                license: newLicense
+            });
+            alert('Information updated successfully.');
+            window.closeEditInfoModal();
+            window.openAccountDashboard();
+        } catch (error) {
+            console.error('Error updating info:', error);
+            alert('Failed to update information.');
+        }
+    });
+
+    // ------------------------------------------------------------
+    // CANCEL BOOKING
+    // ------------------------------------------------------------
+    window.cancelBooking = async function(bookingId) {
+        if (!db || !auth.currentUser) { alert('You must be logged in.'); return; }
+        if (!confirm('Are you sure you want to cancel this booking?')) return;
+
+        try {
+            const bookingRef = doc(db, 'bookings', bookingId);
+            const bookingSnap = await getDoc(bookingRef);
+            if (!bookingSnap.exists()) { alert('Booking not found.'); return; }
+            const bookingData = bookingSnap.data();
+
+            await updateDoc(bookingRef, { status: 'cancelled' });
+
+            const cancellationData = {
+                bookingId: bookingId,
+                userId: auth.currentUser.uid,
+                userEmail: auth.currentUser.email,
+                cancelledAt: serverTimestamp(),
+                originalBooking: {
+                    carMake: bookingData.carMake,
+                    carModel: bookingData.carModel,
+                    pickupDateTime: bookingData.pickupDateTime,
+                    dropoffDateTime: bookingData.dropoffDateTime,
+                    total: bookingData.total
+                },
+                reason: null
+            };
+            const cancellationsRef = collection(db, 'cancellations');
+            await addDoc(cancellationsRef, cancellationData);
+
+            await sendEmailNotification('booking_cancelled', {
+                bookingId,
+                userEmail: auth.currentUser.email
+            });
+
+            alert('Booking cancelled successfully.');
+            await window.openAccountDashboard();
+        } catch (error) {
+            console.error('Error cancelling booking:', error);
+            alert('Failed to cancel booking.');
+        }
+    };
+
+    // ------------------------------------------------------------
+    // MODIFY BOOKING
+    // ------------------------------------------------------------
+    window.openModifyModal = async function(bookingId) {
+        if (!db || !auth.currentUser) return;
+        const bookingRef = doc(db, 'bookings', bookingId);
+        const bookingSnap = await getDoc(bookingRef);
+        if (!bookingSnap.exists()) { alert('Booking not found.'); return; }
+        const booking = bookingSnap.data();
+        window.currentModifyBooking = { id: bookingSnap.id, ...booking };
+        document.getElementById('modify-car-name').innerText = `${booking.carMake || ''} ${booking.carModel || ''}`;
+        document.getElementById('modify-current-dates').innerText = `${booking.dateFrom} ${booking.timeFrom} – ${booking.dateTo} ${booking.timeTo}`;
+        document.getElementById('modify-pickup').innerText = booking.pickupLocation || 'Skopje International Airport';
+        document.getElementById('modify-dateFrom').value = booking.dateFrom || '';
+        document.getElementById('modify-timeFrom').value = booking.timeFrom || '10:00';
+        document.getElementById('modify-dateTo').value = booking.dateTo || '';
+        document.getElementById('modify-timeTo').value = booking.timeTo || '10:00';
+        document.getElementById('modify-error').innerText = '';
+        document.getElementById('modify-modal').style.display = 'flex';
+    };
+
+    window.closeModifyModal = function() {
+        document.getElementById('modify-modal').style.display = 'none';
+        window.currentModifyBooking = null;
+    };
+
+    async function saveModificationRecord(bookingId, carMake, carModel, oldDates, newDates) {
+        if (!db || !auth.currentUser) return;
+        try {
+            const modificationData = {
+                bookingId: bookingId,
+                carMake: carMake,
+                carModel: carModel,
+                userId: auth.currentUser.uid,
+                userEmail: auth.currentUser.email,
+                modifiedAt: serverTimestamp(),
+                oldDates,
+                newDates
+            };
+            const modificationsRef = collection(db, 'bookingModifications');
+            await addDoc(modificationsRef, modificationData);
+        } catch (error) {
+            console.error('Error saving modification record:', error);
+        }
+    }
+
+    document.getElementById('confirm-modify-btn')?.addEventListener('click', async function() {
+        const booking = window.currentModifyBooking;
+        if (!booking) return;
+        const newDateFrom = document.getElementById('modify-dateFrom')?.value;
+        const newTimeFrom = document.getElementById('modify-timeFrom')?.value;
+        const newDateTo = document.getElementById('modify-dateTo')?.value;
+        const newTimeTo = document.getElementById('modify-timeTo')?.value;
+        if (!newDateFrom || !newTimeFrom || !newDateTo || !newTimeTo) {
+            document.getElementById('modify-error').innerText = 'Please select both dates and times.';
+            return;
+        }
+
+        const oldDates = {
+            pickupDateTime: booking.pickupDateTime,
+            dropoffDateTime: booking.dropoffDateTime,
+            dateFrom: booking.dateFrom,
+            timeFrom: booking.timeFrom,
+            dateTo: booking.dateTo,
+            timeTo: booking.timeTo
+        };
+
+        const newPickupDateTime = new Date(newDateFrom + 'T' + newTimeFrom + ':00').toISOString();
+        const newDropoffDateTime = new Date(newDateTo + 'T' + newTimeTo + ':00').toISOString();
+        try {
+            const available = await window.isCarAvailable(booking.carId, newPickupDateTime, newDropoffDateTime, booking.id);
+            if (!available) {
+                document.getElementById('modify-error').innerText = 'Car is not available for selected dates.';
+                return;
+            }
+            const days = getDaysBetween(newPickupDateTime, newDropoffDateTime);
+            const basePrice = (booking.pricePerDay || 50) * days;
+            const total = basePrice + (booking.extrasTotal || 0);
+            const bookingRef = doc(db, 'bookings', booking.id);
+            await updateDoc(bookingRef, {
+                pickupDateTime: newPickupDateTime,
+                dropoffDateTime: newDropoffDateTime,
+                dateFrom: newDateFrom,
+                timeFrom: newTimeFrom,
+                dateTo: newDateTo,
+                timeTo: newTimeTo,
+                days,
+                basePrice,
+                total
+            });
+
+            await saveModificationRecord(
+                booking.id,
+                booking.carMake || '',
+                booking.carModel || '',
+                oldDates,
+                {
+                    pickupDateTime: newPickupDateTime,
+                    dropoffDateTime: newDropoffDateTime,
+                    dateFrom: newDateFrom,
+                    timeFrom: newTimeFrom,
+                    dateTo: newDateTo,
+                    timeTo: newTimeTo
+                }
+            );
+
+            await sendEmailNotification('booking_modified', {
+                bookingId: booking.id,
+                userEmail: auth.currentUser.email,
+                newDates: { newPickupDateTime, newDropoffDateTime }
+            });
+
+            alert('Booking modified successfully.');
+            window.closeModifyModal();
+            await window.openAccountDashboard();
+        } catch (error) {
+            console.error('Error modifying booking:', error);
+            document.getElementById('modify-error').innerText = 'Failed to modify booking.';
+        }
+    });
+
+    // ------------------------------------------------------------
+    // AUTH STATE
+    // ------------------------------------------------------------
+    window.currentUser = null;
+    window.bookings = [];
+
+    window.handleLogin = async function() {
+        const email = document.getElementById('loginEmail')?.value.trim();
+        const password = document.getElementById('loginPassword')?.value.trim();
+        const errorEl = document.getElementById('loginError');
+        if (!email || !password) {
+            errorEl.style.color = '#e74c3c';
+            errorEl.textContent = 'Email and password are required.';
+            return;
+        }
+        if (!isValidEmail(email)) {
+            errorEl.style.color = '#e74c3c';
+            errorEl.textContent = 'Please enter a valid email address.';
+            return;
+        }
+        try {
+            await signInWithEmailAndPassword(auth, email, password);
+            errorEl.style.color = '#2ecc71';
+            errorEl.textContent = 'Login successful!';
+            setTimeout(() => {
+                document.getElementById('loginModal').style.display = 'none';
+                errorEl.textContent = '';
+            }, 1500);
+        } catch (error) {
+            errorEl.style.color = '#e74c3c';
+            errorEl.textContent = error.message;
+        }
+    };
+
+    window.handleRegister = async function() {
+        const name = document.getElementById('registerName')?.value.trim();
+        const email = document.getElementById('registerEmail')?.value.trim();
+        const password = document.getElementById('registerPassword')?.value.trim();
+        const confirm = document.getElementById('registerConfirm')?.value.trim();
+        const errorEl = document.getElementById('registerError');
+        if (!name || !email || !password || !confirm) {
+            errorEl.textContent = 'All fields are required.';
+            return;
+        }
+        if (!isValidEmail(email)) {
+            errorEl.textContent = 'Please enter a valid email address.';
+            return;
+        }
+        if (password.length < 6) {
+            errorEl.textContent = 'Password must be at least 6 characters.';
+            return;
+        }
+        if (password !== confirm) {
+            errorEl.textContent = 'Passwords do not match.';
+            return;
+        }
+        try {
+            const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+            await updateProfile(userCredential.user, { displayName: name });
+            await createUserDocument(userCredential.user, { phone: '', license: '' });
+            errorEl.style.color = '#2ecc71';
+            errorEl.textContent = 'Registration successful!';
+            setTimeout(() => {
+                document.querySelectorAll('.login-tab')[0].click();
+                errorEl.textContent = '';
+            }, 2000);
+        } catch (error) {
+            errorEl.style.color = '#e74c3c';
+            errorEl.textContent = error.message;
+        }
+    };
+
+    window.logout = async function() {
+        await signOut(auth);
+        window.closeAccount();
+    };
+
+    // FIXED: Auth state with proper initialization
+    auth.onAuthStateChanged(async (user) => {
+        window.currentUser = user;
+        updateUIForLoggedInUser(user);
+        if (user) {
+            await updateLastLogin(user);
+            window.bookings = await window.getUserBookings();
+            const userData = await loadUserData(user);
+            if (userData) window.userData = userData;
+
+            // Initialize Stripe elements with slight delay to ensure DOM is ready
+            setTimeout(() => {
+                initCardElement('#card-element');
+                initPaymentCardElement();
+            }, 500);
+
+            await loadPaymentMethods();
+        } else {
+            window.bookings = [];
+            window.userData = null;
+        }
+    });
+
+    function updateUIForLoggedInUser(user) {
+        const loginBtn = document.getElementById('loginBtn');
+        if (!loginBtn) return;
+        if (user) {
+            loginBtn.innerHTML = '👤 Account';
+            loginBtn.onclick = (e) => { e.preventDefault(); window.openAccountDashboard(); };
+        } else {
+            loginBtn.innerHTML = 'Login';
+            loginBtn.onclick = (e) => { e.preventDefault(); document.getElementById('loginModal').style.display = 'flex'; };
+        }
+    }
+
+    // FIXED: Account dashboard with payment element initialization
+    window.openAccountDashboard = async function() {
+        const user = auth.currentUser;
+        if (!user) {
+            document.getElementById('loginModal').style.display = 'flex';
+            return;
+        }
+
+        window.bookings = await window.getUserBookings();
+        const userData = await loadUserData(user) || {};
+
+        document.getElementById('userName').textContent = user.displayName || user.email?.split('@')[0] || 'Guest';
+        document.getElementById('lastLogin').textContent = userData.lastLoginAt
+            ? new Date(userData.lastLoginAt).toLocaleString('mk-MK', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' })
+            : 'First login';
+        document.getElementById('userFullName').textContent = user.displayName || user.email?.split('@')[0] || '-';
+        document.getElementById('userEmail').textContent = user.email || '-';
+        document.getElementById('userPhone').textContent = userData.phone || user.phoneNumber || '+389 70 123 456';
+        document.getElementById('userLicense').textContent = userData.license || 'Not added';
+        document.getElementById('memberSince').textContent = userData.memberSince
+            ? new Date(userData.memberSince).getFullYear()
+            : (user.metadata?.creationTime ? new Date(user.metadata.creationTime).getFullYear() : '2026');
+
+        const today = new Date().toISOString().split('T')[0];
+        const active = window.bookings.filter(b => (b.status === 'confirmed' || b.status === 'active') && b.dateTo >= today).length;
+        const completed = window.bookings.filter(b => b.status === 'completed' || (b.status === 'confirmed' && b.dateTo < today)).length;
+        document.getElementById('activeRentals').textContent = active;
+        document.getElementById('upcomingBookings').textContent = 0;
+        document.getElementById('completedRentals').textContent = completed;
+
+        const list = document.getElementById('bookingsList');
+        list.innerHTML = '';
+
+        const allBookings = window.bookings.filter(b => b.status !== 'cancelled');
+
+        if (allBookings.length === 0) {
+            list.innerHTML = '<div style="text-align:center; padding:40px;"><p>No bookings yet</p><button onclick="window.closeAccount(); window.openModalStandalone(window.currentBookingCar || {})">Book a Car Now</button></div>';
+        } else {
+            allBookings.forEach(b => {
+                const statusClass = b.status === 'confirmed' || b.status === 'active' ? 'status-active' :
+                    (b.status === 'completed' ? 'status-completed' : 'status-upcoming');
+                const statusText = b.status.charAt(0).toUpperCase() + b.status.slice(1);
+                const bookingId = b.id || b.bookingId || '';
+                const bookingJson = JSON.stringify(b).replace(/"/g, '&quot;');
+
+                list.innerHTML += `<div class="booking-item">
+                    <div class="booking-info">
+                        <h4>Booking #${bookingId.slice(-6) || 'N/A'}</h4>
+                        <p><strong>${b.carMake || ''} ${b.carModel || ''}</strong></p>
+                        <p>${b.dateFrom} ${b.timeFrom} – ${b.dateTo} ${b.timeTo}</p>
+                        <p>Total: €${typeof b.total === 'number' ? b.total.toFixed(2) : b.total}</p>
+                        <span class="booking-status ${statusClass}">${statusText}</span>
+                    </div>
+                    <div class="booking-actions">
+                        <button class="btn-pdf" onclick='window.downloadBookingPDF(${bookingJson})'>📄 PDF</button>
+                        ${b.status !== 'completed' && b.status !== 'cancelled' ? `<button class="btn-modify" onclick="window.openModifyModal('${bookingId}')">✏️ Modify</button>` : ''}
+                        ${b.status !== 'completed' && b.status !== 'cancelled' ? `<button class="btn-cancel" onclick="window.cancelBooking('${bookingId}')">🗑️ Cancel</button>` : ''}
+                    </div>
+                </div>`;
+            });
+        }
+
+        const activityList = document.getElementById('activityList');
+        activityList.innerHTML = '';
+        const recentCompleted = window.bookings.filter(b => b.status === 'completed' || (b.status === 'confirmed' && b.dateTo < today)).slice(0, 3);
+        if (recentCompleted.length === 0) {
+            activityList.innerHTML = '<li style="text-align:center; padding:20px; color:#666;">No recent activity</li>';
+        } else {
+            recentCompleted.forEach(b => {
+                activityList.innerHTML += `<li class="activity-item">
+                    <div class="activity-icon">✅</div>
+                    <div class="activity-content">
+                        <h5>Booking completed</h5>
+                        <p>${b.carMake} ${b.carModel} – ${b.dateFrom} ${b.timeFrom} to ${b.dateTo} ${b.timeTo}</p>
+                        <div class="activity-time">${new Date(b.timestamp).toLocaleDateString()}</div>
+                    </div>
+                </li>`;
+            });
+        }
+
+        const adminBtn = document.getElementById('adminPanelBtn');
+        if (adminBtn) {
+            adminBtn.style.display = userData?.isAdmin ? 'flex' : 'none';
+        }
+
+        await loadPaymentMethods();
+
+        // Re-initialize payment card element when opening dashboard
+        setTimeout(() => {
+            initPaymentCardElement();
+        }, 300);
+
+        document.getElementById('accountDashboard').style.display = 'block';
+        document.body.style.overflow = 'hidden';
+    };
+
+    window.closeAccount = function() {
+        document.getElementById('accountDashboard').style.display = 'none';
+        document.body.style.overflow = 'auto';
+    };
+
+    window.newBooking = function() {
+        window.closeAccount();
+        document.getElementById('home')?.scrollIntoView({ behavior: 'smooth' });
+    };
+
+    window.managePayment = function() {
+        alert('Payment methods are available below.');
+        document.getElementById('paymentMethodsList')?.scrollIntoView({ behavior: 'smooth' });
+    };
+
+    // ------------------------------------------------------------
+    // PAYMENT METHODS (save cards)
+    // ------------------------------------------------------------
+    async function loadPaymentMethods() {
+        const user = auth.currentUser;
+        if (!user) return;
+        const container = document.getElementById('paymentMethodsList');
+        if (!container) return;
+        try {
+            const userRef = doc(db, 'users', user.uid);
+            const userDoc = await getDoc(userRef);
+            const methods = userDoc.data()?.paymentMethods || [];
+            container.innerHTML = methods.length === 0 ? '<p style="color:#666; padding:15px; text-align:center;">No saved payment methods.</p>' : '';
+            methods.forEach((method) => {
+                container.innerHTML += `<div class="payment-method-item"><div class="payment-method-info"><span class="payment-method-brand">${method.brand || 'Card'}</span><span class="payment-method-details">•••• •••• •••• ${method.last4 || '0000'}</span><span class="payment-method-details">Expires: ${method.expMonth || '12'}/${method.expYear || '2028'}</span></div><button class="remove-card-btn" onclick="window.removePaymentMethod('${method.id}')">Remove</button></div>`;
+            });
+        } catch (error) { console.error('Error loading payment methods:', error); }
+    }
+
+    window.removePaymentMethod = async function(paymentMethodId) {
+        const user = auth.currentUser;
+        if (!user) return;
+        try {
+            const userRef = doc(db, 'users', user.uid);
+            const userDoc = await getDoc(userRef);
+            const methods = userDoc.data()?.paymentMethods || [];
+            const methodToRemove = methods.find(m => m.id === paymentMethodId);
+            if (methodToRemove) await updateDoc(userRef, { paymentMethods: arrayRemove(methodToRemove) });
+            await loadPaymentMethods();
+        } catch (error) { console.error('Error removing payment method:', error); alert('Failed to remove card.'); }
+    };
+
+    // FIXED: Save card function with better error handling
+    window.saveCard = async function() {
+        console.log('💳 saveCard повикана');
+
+        const user = auth.currentUser;
+        if (!user) {
+            alert('Мора да си најавен за да зачуваш картичка!');
+            return;
+        }
+
+        const cardholderName = document.getElementById('cardholder-name')?.value;
+        if (!cardholderName) {
+            document.getElementById('payment-card-error').textContent = 'Внеси име на картичка';
+            return;
+        }
+
+        if (!paymentCardElement) {
+            document.getElementById('payment-card-error').textContent =
+                'Payment element не е иницијализиран';
+            return;
+        }
+
+        try {
+            console.log('📤 Креирање payment method...');
+
+            const { paymentMethod, error } = await stripe.createPaymentMethod({
+                type: 'card',
+                card: paymentCardElement,
+                billing_details: { name: cardholderName }
+            });
+
+            if (error) {
+                document.getElementById('payment-card-error').textContent = error.message;
+                console.error('❌ Stripe грешка:', error);
+                return;
+            }
+
+            console.log('✅ Payment method креиран:', paymentMethod.id);
+
+            const cardData = {
+                id: paymentMethod.id,
+                brand: paymentMethod.card.brand,
+                last4: paymentMethod.card.last4,
+                expMonth: paymentMethod.card.exp_month,
+                expYear: paymentMethod.card.exp_year,
+                cardholderName: cardholderName,
+                timestamp: new Date().toISOString()
+            };
+
+            const userRef = doc(db, 'users', user.uid);
+            await updateDoc(userRef, {
+                paymentMethods: arrayUnion(cardData)
+            });
+
+            console.log('✅ Картичка зачувана во Firestore');
+
+            paymentCardElement.clear();
+            document.getElementById('cardholder-name').value = '';
+            document.getElementById('payment-card-error').textContent = '';
+
+            alert('✅ Картичката е успешно зачувана!');
+
+            if (typeof window.loadPaymentMethods === 'function') {
+                await window.loadPaymentMethods();
+            }
+
+        } catch (error) {
+            console.error('❌ Грешка при чување:', error);
+            document.getElementById('payment-card-error').textContent =
+                'Грешка: ' + error.message;
+        }
+    };
+    // ------------------------------------------------------------
+    // PAY BUTTON - UPDATED to use saved cards
+    // ------------------------------------------------------------
+    document.getElementById('pay-button')?.addEventListener('click', async function(e) {
+        e.preventDefault();
+        const user = auth.currentUser;
+        if (!user) { alert('Please login to complete booking.'); return; }
+
+        const selectedMethod = document.querySelector('input[name="paymentMethod"]:checked')?.value;
+        if (!selectedMethod) {
+            alert('Please select a payment method.');
+            return;
+        }
+
+        let paymentMethodId = null;
+
+        if (selectedMethod === 'saved') {
+            // Use saved card
+            const dropdown = document.getElementById('saved-cards-dropdown');
+            paymentMethodId = dropdown.value;
+            if (!paymentMethodId || paymentMethodId === '') {
+                alert('Please select a saved card.');
+                return;
+            }
+            console.log('✅ Using saved payment method:', paymentMethodId);
+        } else {
+            // Use new card
+            if (!cardElement) {
+                initCardElement('#card-element');
+                return;
+            }
+
+            const { paymentMethod, error } = await stripe.createPaymentMethod({
+                type: 'card',
+                card: cardElement,
+                billing_details: { name: user.displayName || '', email: user.email }
+            });
+
+            if (error) {
+                document.getElementById('card-error').textContent = error.message;
+                return;
+            }
+            paymentMethodId = paymentMethod.id;
+            console.log('✅ New payment method created:', paymentMethodId);
+        }
+
+        // Proceed with booking
+        try {
+            const result = await window.confirmBooking(paymentMethodId);
+            if (result && result.success) {
+                await sendEmailNotification('booking_confirmed', {
+                    bookingId: result.bookingId,
+                    userEmail: user.email
+                });
+
+                window.bookings = await window.getUserBookings();
+
+                const dashboard = document.getElementById('accountDashboard');
+                if (dashboard && dashboard.style.display === 'block') {
+                    await window.openAccountDashboard();
+                }
+
+                setTimeout(async () => {
+                    await window.search();
+                }, 500);
+
+                showToast('✅ Reservation successful!', 3000);
+                window.closeModal();
+            } else {
+                console.error('Booking failed:', result);
+                alert('Booking failed: ' + (result?.error || 'Unknown error'));
+            }
+        } catch (err) {
+            console.error('Error during booking:', err);
+            alert('Booking failed. Please try again.');
+        }
+    });
+
+    document.getElementById('contactForm')?.addEventListener('submit', async function(e) {
+        e.preventDefault();
+        const name = document.getElementById('name')?.value.trim();
+        const email = document.getElementById('email')?.value.trim();
+        const message = document.getElementById('message')?.value.trim();
+        const status = document.getElementById('formStatus');
+        if (!name || !email || !message) {
+            if (status) { status.style.color = 'red'; status.textContent = 'Please fill required fields.'; }
+            return;
+        }
+        try {
+            const mod = await import('/src/firebase/contact.js');
+            if (mod.submitContactForm) {
+                const res = await mod.submitContactForm({ name, phone: document.getElementById('phone')?.value, email, subject: document.getElementById('subject')?.value, message, timestamp: new Date().toISOString() });
+                if (status) { status.style.color = res?.success ? 'green' : 'orange'; status.textContent = res?.success ? '✅ Message sent to Firebase!' : '⚠️ Saved locally.'; }
+                if (res?.success) this.reset();
+            } else {
+                if (status) { status.style.color = 'green'; status.textContent = '✅ Message sent!'; }
+                this.reset();
+            }
+        } catch {
+            if (status) { status.style.color = 'green'; status.textContent = '✅ Message sent (offline)!'; }
+            this.reset();
+        }
+    });
+
+    // ------------------------------------------------------------
+    // ADMIN PANEL FUNCTIONS
+    // ------------------------------------------------------------
+    window.openAdminPanel = async function() {
+        const user = auth.currentUser;
+        if (!user) { alert('Please login.'); return; }
+
+        const userData = await loadUserData(user);
+        if (!userData?.isAdmin) {
+            alert('Access denied.');
+            return;
+        }
+
+        const modal = document.getElementById('admin-modal');
+        if (!modal) return;
+
+        modal.style.display = 'flex';
+        document.getElementById('admin-table-body').innerHTML = '<tr><td colspan="6" style="text-align:center; padding:40px;">Loading...</td></tr>';
+
+        await loadAdminData();
+
+        const escapeHandler = (e) => {
+            if (e.key === 'Escape') {
+                window.closeAdminModal();
+                document.removeEventListener('keydown', escapeHandler);
+            }
+        };
+        document.addEventListener('keydown', escapeHandler);
+    };
+
+    window.closeAdminModal = function() {
+        document.getElementById('admin-modal').style.display = 'none';
+    };
+
+    window.refreshAdminData = async function() {
+        document.getElementById('admin-table-body').innerHTML = '<tr><td colspan="6" style="text-align:center; padding:40px;">Refreshing...</td></tr>';
+        await loadAdminData();
+    };
+
+    async function loadAdminData() {
+        try {
+            const bookingsRef = collection(db, 'bookings');
+            const bookingsSnap = await getDocs(bookingsRef);
+            const bookings = bookingsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+            const carDetailsRef = collection(db, 'carDetails');
+            const carDetailsSnap = await getDocs(carDetailsRef);
+            const carDetails = {};
+            carDetailsSnap.forEach(doc => {
+                const data = doc.data();
+                carDetails[data.carId] = data;
+            });
+
+            const carStats = {};
+            bookings.forEach(booking => {
+                if (booking.status === 'cancelled') return;
+                const carId = booking.carId;
+                if (!carId) return;
+                if (!carStats[carId]) {
+                    carStats[carId] = {
+                        count: 0,
+                        revenue: 0,
+                        make: booking.carMake || 'Unknown',
+                        model: booking.carModel || 'Unknown'
+                    };
+                }
+                carStats[carId].count += 1;
+                carStats[carId].revenue += (booking.total || 0);
+            });
+
+            const tableBody = document.getElementById('admin-table-body');
+            const allCarIds = new Set([...Object.keys(carStats), ...Object.keys(carDetails)]);
+
+            if (allCarIds.size === 0) {
+                tableBody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:40px;">No cars found.</td></tr>';
+                return;
+            }
+
+            let rows = '';
+            for (let carId of allCarIds) {
+                const stats = carStats[carId] || { count: 0, revenue: 0, make: '', model: '' };
+                const details = carDetails[carId] || {};
+                const makeModel = stats.make && stats.model ? `${stats.make} ${stats.model}` : (details.make && details.model ? `${details.make} ${details.model}` : carId);
+
+                rows += `<tr>
+                    <td style="padding:10px;">${makeModel}</td>
+                    <td style="padding:10px;">${stats.count}</td>
+                    <td style="padding:10px;">€${stats.revenue.toFixed(2)}</td>
+                    <td style="padding:10px;">${details.registrationExpiry || '—'}</td>
+                    <td style="padding:10px;">${details.maintenanceDue || '—'}</td>
+                    <td style="padding:10px;">${details.notes || '—'}</td>
+                </tr>`;
+            }
+            tableBody.innerHTML = rows;
+        } catch (error) {
+            console.error('Error loading admin data:', error);
+            document.getElementById('admin-table-body').innerHTML = '<tr><td colspan="6" style="color:red; text-align:center; padding:40px;">Error loading data.</td></tr>';
+        }
+    }
+
+    // ------------------------------------------------------------
+    // THEME & UTILITIES
+    // ------------------------------------------------------------
+    window.initTheme = function() {
+        const saved = localStorage.getItem('theme') || 'light';
+        const btn = document.getElementById('themeToggle');
+        const icon = btn?.querySelector('.toggle-icon');
+        if (saved === 'dark') {
+            document.body.classList.add('dark-mode');
+            btn?.classList.add('dark');
+            if (icon) icon.textContent = '🌙';
+        } else {
+            if (icon) icon.textContent = '☀️';
+        }
+    };
+
+    window.toggleTheme = function() {
+        const btn = document.getElementById('themeToggle');
+        const icon = btn?.querySelector('.toggle-icon');
+        if (document.body.classList.contains('dark-mode')) {
+            document.body.classList.remove('dark-mode');
+            btn?.classList.remove('dark');
+            if (icon) icon.textContent = '☀️';
+            localStorage.setItem('theme', 'light');
+        } else {
+            document.body.classList.add('dark-mode');
+            btn?.classList.add('dark');
+            if (icon) icon.textContent = '🌙';
+            localStorage.setItem('theme', 'dark');
+        }
+    };
+
+    const scrollBtn = document.getElementById('scrollTopBtn');
+    if (scrollBtn) {
+        window.addEventListener('scroll', () => {
+            scrollBtn.style.display = window.scrollY > 300 ? 'block' : 'none';
+        });
+        scrollBtn.addEventListener('click', () => {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+    }
+
+    function isValidEmail(email) {
+        const re = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        return re.test(email);
+    }
+
+    document.getElementById('loginBtn')?.addEventListener('click', (e) => {
+        e.preventDefault();
+        document.getElementById('loginModal').style.display = 'flex';
+    });
+    document.getElementById('loginClose')?.addEventListener('click', () => {
+        document.getElementById('loginModal').style.display = 'none';
+    });
+    document.getElementById('loginModal')?.addEventListener('click', (e) => {
+        if (e.target === document.getElementById('loginModal')) {
+            document.getElementById('loginModal').style.display = 'none';
+        }
+    });
+
+    document.querySelectorAll('.login-tab').forEach(tab => {
+        tab.addEventListener('click', function() {
+            document.querySelectorAll('.login-tab').forEach(t => t.classList.remove('active'));
+            this.classList.add('active');
+            const tabName = this.getAttribute('data-tab');
+            document.getElementById('loginForm').classList.toggle('active', tabName === 'login');
+            document.getElementById('registerForm').classList.toggle('active', tabName === 'register');
+        });
+    });
+
+    document.getElementById('loginPassword')?.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') window.handleLogin();
+    });
+    document.getElementById('registerConfirm')?.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') window.handleRegister();
+    });
+
+    document.getElementById('dateFrom')?.addEventListener('change', window.updateModalDates);
+    document.getElementById('timeFrom')?.addEventListener('change', window.updateModalDates);
+    document.getElementById('dateTo')?.addEventListener('change', window.updateModalDates);
+    document.getElementById('timeTo')?.addEventListener('change', window.updateModalDates);
+    document.getElementById('location')?.addEventListener('change', window.updateModalDates);
+    document.getElementById('save-card-button')?.addEventListener('click', () => window.saveCard());
+
+    window.onload = async function() {
+        console.log('🔥 App starting...');
+        const today = new Date().toISOString().split('T')[0];
+        const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0];
+        const dateFrom = document.getElementById('dateFrom');
+        const dateTo = document.getElementById('dateTo');
+        if (dateFrom && !dateFrom.value) dateFrom.value = today;
+        if (dateTo && !dateTo.value) dateTo.value = tomorrow;
+        window.updateModalDates();
+        window.search();
+        window.initTheme();
+        setupExtrasListeners();
+    };
+
+    // Export functions to window
+    window.downloadBookingPDF = downloadBookingPDF;
+    window.sendEmailNotification = sendEmailNotification;
+    window.saveCard = saveCard;
+    window.loadPaymentMethods = loadPaymentMethods;
+    window.openCarDetailModal = openCarDetailModal;
+    window.closeCarDetailModal = closeCarDetailModal;
+    window.closeModal = closeModal;
+    window.calculateTotalStandalone = calculateTotalStandalone;
+    window.updateModalDates = updateModalDates;
+    window.openModalStandalone = openModalStandalone;
+    window.cancelBooking = cancelBooking;
+    window.openModifyModal = openModifyModal;
+    window.closeModifyModal = closeModifyModal;
+    window.handleLogin = handleLogin;
+    window.handleRegister = handleRegister;
+    window.logout = logout;
+    window.closeAccount = closeAccount;
+    window.openAccountDashboard = openAccountDashboard;
+    window.newBooking = newBooking;
+    window.openEditInfoModal = openEditInfoModal;
+    window.closeEditInfoModal = closeEditInfoModal;
+    window.managePayment = managePayment;
+    window.toggleTheme = toggleTheme;
+    window.search = search;
+    window.showToast = showToast;
+    window.openAdminPanel = openAdminPanel;
+    window.closeAdminModal = closeAdminModal;
+    window.refreshAdminData = refreshAdminData;
+
+    console.log('✅ Index.js module loaded – all functions global');
+</script>
+
+</body>
+</html>
